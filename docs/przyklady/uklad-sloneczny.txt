@@ -1,0 +1,51 @@
+# Układ Słoneczny – sprawdzian
+opis: Odpowiedz na wszystkie pytania. Zadania z gwiazdką sprawdzę ręcznie.
+termin: 2026-12-18
+pokaż wynik: tak
+e-mail: dzienne
+
+// Jednokrotny wybór
+? Która planeta jest najbliżej Słońca?
+- Wenus
++ Merkury
+- Mars
+- Ziemia
+
+// Wielokrotny wybór, 2 punkty
+?? Które z planet należą do planet skalistych? {2 pkt}
++ Mars
+- Jowisz
++ Wenus
+- Neptun
++ Ziemia
+
+// Krótka odpowiedź z wariantami
+? Jak nazywa się naturalny satelita Ziemi?
+= Księżyc | księżyc
+
+// Prawda / fałsz
+?P Saturn jest największą planetą Układu Słonecznego. = fałsz
+
+// Luki w tekście
+?_ Uzupełnij zdanie:
+Planeta [Ziemia] obiega Słońce w ciągu około [365|365 dni|rok].
+
+// Dopasowywanie, 3 punkty
+?= Dopasuj planetę do jej cechy: {3 pkt}
+Mars = Czerwona Planeta
+Saturn = Pierścienie z lodu i skał
+Wenus = Najgorętsza planeta
+
+// Porządkowanie
+?> Ułóż planety od najbliższej do najdalszej od Słońca:
+- Merkury
+- Wenus
+- Ziemia
+- Mars
+- Jowisz
+
+// Pytanie otwarte (ocena ręczna)
+?~ Wyjaśnij własnymi słowami, dlaczego na Ziemi występują pory roku. {3 pkt}
+
+// Przesyłanie pliku (ocena ręczna)
+?^ Prześlij zdjęcie rysunku Układu Słonecznego z zeszytu. (pliki: 2, typy: obrazy, pdf, rozmiar: 10)
