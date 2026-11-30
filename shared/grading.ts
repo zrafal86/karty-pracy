@@ -59,6 +59,11 @@ export function gradeFraction(q: Question, a: AnswerValue | undefined): number {
       const ok = q.pairs.filter(([, right], i) => a.values[i] === right).length;
       return ok / q.pairs.length;
     }
+    case 'table': {
+      if (a.type !== 'table' || q.blanks.length === 0) return 0;
+      const ok = q.blanks.filter((b, i) => normalize(a.values[i] ?? '') === normalize(b) && normalize(b) !== '').length;
+      return ok / q.blanks.length;
+    }
     case 'ordering': {
       if (a.type !== 'ordering' || q.items.length === 0) return 0;
       const ok = q.items.filter((item, i) => a.items[i] === item).length;
@@ -184,6 +189,11 @@ export function grade(ws: Worksheet, answers: Answers): GradeResult {
   return { score: round2(score), maxAuto, maxManual, questions };
 }
 
+/** Procent zdobytych punktów (zaokrąglony do całości) albo null, gdy nie ma czego liczyć. */
+export function percent(score: number, max: number): number | null {
+  return max > 0 ? Math.round((score / max) * 100) : null;
+}
+
 /** Czy uczeń udzielił (niepustej) odpowiedzi na pytanie. */
 export function isAnswered(q: Pick<PublicQuestion, 'type'>, a: AnswerValue | undefined): boolean {
   if (!a || a.type !== q.type) return false;
@@ -199,6 +209,7 @@ export function isAnswered(q: Pick<PublicQuestion, 'type'>, a: AnswerValue | und
       return a.text.trim() !== '';
     case 'gaps':
     case 'matching':
+    case 'table':
       return a.values.length > 0 && a.values.every((v) => v.trim() !== '');
     case 'ordering':
       return a.items.length > 0;
@@ -234,12 +245,25 @@ export function toPublic(ws: Worksheet & { id: string }, rng: () => number = Mat
         return { ...base, type: q.type };
       case 'gaps':
         return { ...base, type: 'gaps', parts: q.parts.slice() };
-      case 'matching':
+      case 'matching': {
+        const rights = q.pairs.map((p) => p[1]);
+        const unique = [...new Set([...rights, ...(q.extra ?? [])])];
         return {
           ...base,
           type: 'matching',
           left: q.pairs.map((p) => p[0]),
-          right: shuffled(q.pairs.map((p) => p[1]), rng),
+          right: shuffled(unique, rng),
+          style: q.style ?? 'linie',
+          reuse: new Set(rights).size < rights.length,
+        };
+      }
+      case 'table':
+        return {
+          ...base,
+          type: 'table',
+          ...(q.head ? { head: q.head.slice() } : {}),
+          rows: q.rows.map((r) => r.slice()),
+          tiles: shuffled([...q.blanks, ...(q.extra ?? [])], rng),
         };
       case 'ordering':
         return { ...base, type: 'ordering', items: shuffled(q.items, rng) };
@@ -269,6 +293,8 @@ export function describeAnswer(q: Question, a: AnswerValue | undefined): string 
       return a.values.map((v, i) => `(${i + 1}) ${v}`).join('  ');
     case 'matching':
       return q.type === 'matching' ? q.pairs.map((p, i) => `${p[0]} → ${a.values[i] ?? '?'}`).join('; ') : '?';
+    case 'table':
+      return q.type === 'table' ? describeTable(q, (k) => a.values[k] || '…') : '?';
     case 'ordering':
       return a.items.join(' → ');
     case 'file':
@@ -301,7 +327,11 @@ export function describeCorrect(q: Question): string {
     case 'gaps':
       return q.gaps.map((g, i) => `(${i + 1}) ${g.join(' / ')}`).join('  ');
     case 'matching':
-      return q.pairs.map((p) => `${p[0]} → ${p[1]}`).join('; ');
+      return (
+        q.pairs.map((p) => `${p[0]} → ${p[1]}`).join('; ') + (q.extra?.length ? ` (bez pary: ${q.extra.join(', ')})` : '')
+      );
+    case 'table':
+      return describeTable(q, (k) => q.blanks[k]);
     case 'ordering':
       return q.items.join(' → ');
     case 'email':
@@ -310,6 +340,12 @@ export function describeCorrect(q: Question): string {
     case 'file':
       return '(ocena nauczyciela)';
   }
+}
+
+/** Tabela jako tekst: wiersze oddzielone „; ”, puste pola w nawiasach z treścią z `fill`. */
+function describeTable(q: Extract<Question, { type: 'table' }>, fill: (k: number) => string): string {
+  let k = 0;
+  return q.rows.map((row) => row.map((c) => (c === null ? `[${fill(k++)}]` : c)).join(' | ')).join('; ');
 }
 
 /** Czy termin karty minął (deadline włącznie, w strefie lokalnej). */

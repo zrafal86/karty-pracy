@@ -176,6 +176,7 @@ function sanitizeAnswers_(ws, answers) {
         break;
       case 'gaps':
       case 'matching':
+      case 'table':
         out[q.id] = { type: q.type, values: arr(a.values).map(clip) };
         break;
       case 'ordering':
@@ -236,6 +237,7 @@ function collectFiles_(ws, answers, folder) {
 function appendResultRow_(rec, student, answers, result, files, pdfUrl, submissionId, submittedAt) {
   var sheet = resultsSheet_(rec, true);
   if (sheet.getLastRow() === 0) writeHeader_(sheet, rec.worksheet);
+  else migratePercentColumn_(sheet);
   var perQuestion = rec.worksheet.questions.map(function (q, i) {
     var r = result.questions[i];
     var answer = Shared.describeAnswer(q, answers[q.id]);
@@ -243,7 +245,7 @@ function appendResultRow_(rec, student, answers, result, files, pdfUrl, submissi
     var mark = r.score >= r.max ? '✓' : r.score > 0 ? '◐' : '✗';
     return mark + ' ' + answer;
   });
-  var row = [submittedAt, student.className, student.name, result.score, result.maxAuto, result.maxManual]
+  var row = [submittedAt, student.className, student.name, result.score, result.maxAuto, percentValue_(result.score, result.maxAuto), result.maxManual]
     .concat(perQuestion)
     .concat([
       '',
@@ -256,6 +258,7 @@ function appendResultRow_(rec, student, answers, result, files, pdfUrl, submissi
       submissionId,
     ]);
   sheet.appendRow(row);
+  sheet.getRange(sheet.getLastRow(), PERCENT_COL_).setNumberFormat(PERCENT_FORMAT_);
   saveRecId_(rec);
 }
 
@@ -342,6 +345,7 @@ function reportHtml_(rec, student, answers, result, files, submittedAt) {
     ' / ' +
     fmt_(result.maxAuto) +
     '</b>' +
+    (result.maxAuto ? ' (' + Shared.percent(result.score, result.maxAuto) + '%)' : '') +
     (result.maxManual ? ' · do oceny przez nauczyciela: ' + fmt_(result.maxManual) + ' pkt' : '') +
     '</div>' +
     '<table>' +

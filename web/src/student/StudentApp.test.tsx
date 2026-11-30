@@ -54,8 +54,17 @@ describe('StudentApp', () => {
     fireEvent.input(await screen.findByLabelText('Luka 1'), { target: { value: '2/4' } }); // q5
     fireEvent.input(screen.getByLabelText('Luka 2'), { target: { value: '4/8' } });
     next();
-    const selects = await screen.findAllByRole('combobox'); // q6
-    ['0,5', '0,25', '0,1'].forEach((v, i) => fireEvent.change(selects[i], { target: { value: v } }));
+    await screen.findByText('Pytanie 6 z 9'); // q6 – kreski: lewy, potem prawy (albo odwrotnie)
+    const btn = (name: string) => screen.getByRole('button', { name });
+    fireEvent.click(btn('1/2'));
+    fireEvent.click(btn('0,1'));
+    fireEvent.click(btn('0,5')); // zmiana zdania: 1/2 → 0,5 (dwa kliknięcia po prawej = zmiana zaznaczenia)
+    fireEvent.click(btn('1/2 – połączone z: 0,1'));
+    fireEvent.click(btn('0,25'));
+    fireEvent.click(btn('1/4'));
+    fireEvent.click(btn('1/10'));
+    fireEvent.click(btn('0,1'));
+    expect(document.querySelectorAll('.ml-item.linked')).toHaveLength(6);
     next();
     await screen.findByText('Pytanie 7 z 9'); // q7
     sortOrdering(['1/8', '1/4', '1/2']);
@@ -148,6 +157,62 @@ describe('StudentApp', () => {
       attachments: ['zwolnienie_lekarskie.pdf'],
       sent: true,
     });
+  });
+
+  it('tabela z kafelkami: wstawianie, przenoszenie i odkładanie kafelków', async () => {
+    const text = [
+      '# Stolice',
+      '',
+      '?# Uzupełnij {2 pkt}',
+      'Państwo | Stolica',
+      '---',
+      'Polska | [Warszawa]',
+      '[Niemcy] | Berlin',
+      'dodatkowe: Rzym',
+    ].join('\n');
+    const api = createDemoStudentApi(parseWorksheet(text).worksheet);
+    const submit = vi.spyOn(api, 'submit');
+    render(<StudentApp api={api} worksheetId="demo" storageKey="tabela" />);
+    await screen.findByRole('heading', { name: 'Stolice' });
+    fireEvent.input(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Jan Kowalski' } });
+    fireEvent.input(screen.getByLabelText('Klasa'), { target: { value: '4b' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zaczynamy/ }));
+    await screen.findByText('Pytanie 1 z 1');
+    expect(screen.getByRole('columnheader', { name: 'Stolica' })).toBeTruthy();
+
+    // kafelek → pole
+    fireEvent.click(screen.getByRole('button', { name: 'Rzym' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pole 1 (puste)' }));
+    // pole → kafelek (odwrotna kolejność)
+    fireEvent.click(screen.getByRole('button', { name: 'Pole 2 (puste)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Warszawa' }));
+    // zamiana miejscami dwóch wypełnionych pól
+    fireEvent.click(screen.getByRole('button', { name: 'Pole 1: Rzym' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pole 2: Warszawa' }));
+    // „×” odkłada Rzym do puli, potem Niemcy na jego miejsce
+    fireEvent.click(screen.getByRole('button', { name: 'Wyczyść pole 2' }));
+    expect(screen.getByRole('button', { name: 'Rzym' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Niemcy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pole 2 (puste)' }));
+    expect(screen.queryByRole('button', { name: 'Niemcy' })).toBeNull();
+
+    next();
+    await screen.findByText(/Odpowiedziałeś\(-aś\) na wszystkie pytania/);
+    fireEvent.click(screen.getByRole('button', { name: 'Wyślij do nauczyciela' }));
+    await screen.findByRole('heading', { name: 'Wysłane!' });
+    expect(document.querySelector('.score strong')?.textContent).toBe('2');
+    expect(submit.mock.calls[0][0].answers.q1).toEqual({ type: 'table', values: ['Warszawa', 'Niemcy'] });
+  });
+
+  it('dopasowywanie w stylu „lista” zostaje przy listach rozwijanych', async () => {
+    const text = ['# Lista', '', '?= Dopasuj (styl: lista)', 'a = 1', 'b = 2'].join('\n');
+    render(<StudentApp api={createDemoStudentApi(parseWorksheet(text).worksheet)} worksheetId="demo" storageKey="lista" />);
+    await screen.findByRole('heading', { name: 'Lista' });
+    fireEvent.input(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Jan Kowalski' } });
+    fireEvent.input(screen.getByLabelText('Klasa'), { target: { value: '4b' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zaczynamy/ }));
+    await screen.findByText('Pytanie 1 z 1');
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
   });
 
   it('pokazuje komunikat, gdy karta jest zamknięta', async () => {

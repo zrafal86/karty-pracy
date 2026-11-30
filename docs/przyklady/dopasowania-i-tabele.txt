@@ -1,0 +1,51 @@
+# Łączenie w pary i tabele – przykłady
+opis: Połącz elementy kreskami i uzupełnij tabele kafelkami.
+pokaż wynik: tak
+e-mail: dzienne
+
+// Zwykłe pary 1:1 – uczeń łączy kreskami (styl domyślny)
+?= Połącz wynalazek z jego twórcą: {3 pkt}
+żarówka = Thomas Edison
+telefon = Alexander Graham Bell
+radio = Guglielmo Marconi
+
+// Ta sama prawa strona dla kilku elementów + dystraktory bez pary
+?= Przyporządkuj zwierzę do gromady: {4 pkt}
+pies = ssak
+delfin = ssak
+wróbel = ptak
+pingwin = ptak
+dodatkowe: ryba | płaz
+
+// Styl „lista” – listy rozwijane zamiast kresek
+?= Dopasuj angielskie słowo do polskiego: (styl: lista) {3 pkt}
+apple = jabłko
+house = dom
+dog = pies
+dodatkowe: kot | drzewo
+
+// Nagłówek (linia --- pod pierwszym wierszem), puste pola w różnych kolumnach, dodatkowe kafelki
+?# Uzupełnij tabelę: {4 pkt}
+Państwo | Stolica | Kontynent
+---
+Polska | [Warszawa] | Europa
+[Egipt] | Kair | [Afryka]
+Japonia | [Tokio] | Azja
+dodatkowe: Rzym | Ameryka Południowa
+
+// Tabela w zapisie Markdown – np. wygenerowana przez ChatGPT
+?# Uzupełnij tabelę liczb: {4 pkt}
+| Liczba | Połowa | Podwojenie |
+|---|---|---|
+| 10 | [5] | 20 |
+| [8] | 4 | [16] |
+| 3 | [1,5] | 6 |
+dodatkowe: 2 | 12
+
+// Bez nagłówka i bez polecenia; dwa pola z tą samą odpowiedzią = dwa takie same kafelki
+?# {3 pkt}
+kot | [rzeczownik]
+szybki | [przymiotnik]
+biegać | [czasownik]
+dom | [rzeczownik]
+dodatkowe: przysłówek

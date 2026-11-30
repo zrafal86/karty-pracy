@@ -2,6 +2,8 @@ import { Fragment } from 'preact';
 import type { AnswerValue, PublicQuestion } from '@shared/model';
 import { EmailCompose } from './EmailCompose';
 import { FileUpload, type UploadContext } from './FileUpload';
+import { MatchingLines } from './MatchingLines';
+import { TableTiles } from './TableTiles';
 
 interface Props {
   q: PublicQuestion;
@@ -139,10 +141,13 @@ function Body({ q, value, onChange, upload, onNext }: Props) {
         next[i] = v;
         onChange({ type: 'matching', values: next });
       };
+      if (q.style !== 'lista') {
+        return <MatchingLines q={q} values={values} onChange={(v) => onChange({ type: 'matching', values: v })} />;
+      }
       return (
         <div class="matching">
           {q.left.map((l, i) => {
-            const usedElsewhere = new Set(values.filter((_, j) => j !== i));
+            const usedElsewhere = new Set(q.reuse ? [] : values.filter((_, j) => j !== i));
             return (
               <label class="pair" key={i}>
                 <span class="left">{l}</span>
@@ -162,6 +167,14 @@ function Body({ q, value, onChange, upload, onNext }: Props) {
         </div>
       );
     }
+    case 'table':
+      return (
+        <TableTiles
+          q={q}
+          values={value?.type === 'table' ? value.values : []}
+          onChange={(values) => onChange({ type: 'table', values })}
+        />
+      );
     case 'ordering': {
       const items = value?.type === 'ordering' ? value.items : q.items;
       const move = (i: number, d: -1 | 1) => {

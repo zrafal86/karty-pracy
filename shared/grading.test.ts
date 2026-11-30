@@ -178,3 +178,53 @@ describe('e-mail', () => {
     expect(splitAddresses('Anna <A@x.pl>, b@x.pl; mailto:c@x.pl  d@x.pl')).toEqual(['a@x.pl', 'b@x.pl', 'c@x.pl', 'd@x.pl']);
   });
 });
+
+describe('dopasowywanie z dystraktorami i tabela z kafelkami', () => {
+  const tws = {
+    ...parseWorksheet(
+      [
+        '# T',
+        '',
+        '?= Przyporządkuj:',
+        'pies = ssak',
+        'kot = ssak',
+        'wróbel = ptak',
+        'dodatkowe: ryba',
+        '',
+        '?# Tabela {2 pkt}',
+        'Państwo | Stolica',
+        '---',
+        'Polska | [Warszawa]',
+        '[Niemcy] | Berlin',
+        'dodatkowe: Rzym',
+      ].join('\n'),
+    ).worksheet,
+    id: 'x',
+  };
+
+  it('wersja publiczna: unikalne prawe strony, dystraktory, styl; tabela bez odpowiedzi', () => {
+    const [m, t] = toPublic(tws).questions;
+    expect(m).toMatchObject({ type: 'matching', style: 'linie', reuse: true, left: ['pies', 'kot', 'wróbel'] });
+    expect(m.type === 'matching' && [...m.right].sort()).toEqual(['ptak', 'ryba', 'ssak']);
+    expect(t).toMatchObject({ type: 'table', head: ['Państwo', 'Stolica'], rows: [['Polska', null], [null, 'Berlin']] });
+    expect(t.type === 'table' && [...t.tiles].sort()).toEqual(['Niemcy', 'Rzym', 'Warszawa']);
+    expect(JSON.stringify(t)).not.toContain('blanks');
+  });
+
+  it('ocenia pary i pola częściowo', () => {
+    const r = grade(tws, {
+      q1: { type: 'matching', values: ['ssak', 'ssak', 'ryba'] },
+      q2: { type: 'table', values: ['warszawa', 'Rzym'] },
+    });
+    expect(r.questions.map((q) => q.score)).toEqual([0.67, 1]);
+    expect(isAnswered({ type: 'table' }, { type: 'table', values: ['Warszawa', ''] })).toBe(false);
+    expect(isAnswered({ type: 'table' }, { type: 'table', values: ['Warszawa', 'Rzym'] })).toBe(true);
+  });
+
+  it('opisuje odpowiedź i klucz', () => {
+    const t = tws.questions[1];
+    expect(describeAnswer(t, { type: 'table', values: ['Warszawa', ''] })).toBe('Polska | [Warszawa]; […] | Berlin');
+    expect(describeCorrect(t)).toBe('Polska | [Warszawa]; [Niemcy] | Berlin');
+    expect(describeCorrect(tws.questions[0])).toBe('pies → ssak; kot → ssak; wróbel → ptak (bez pary: ryba)');
+  });
+});

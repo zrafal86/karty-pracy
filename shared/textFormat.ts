@@ -14,7 +14,8 @@
 // = wariant 1 | wariant 2
 // ?P Zdanie do oceny = prawda
 // ?_ Tekst z [luką|wariantem] do uzupełnienia
-// ?= Dopasuj:            (dalej linie "lewa = prawa")
+// ?= Dopasuj: (styl: linie | lista)   (dalej linie "lewa = prawa", opcjonalnie "dodatkowe: x | y")
+// ?# Uzupełnij tabelę:   (dalej wiersze "a | [b]", nagłówek nad linią "---", opcjonalnie "dodatkowe: x | y")
 // ?> Uporządkuj:         (dalej elementy w poprawnej kolejności)
 // ?~ Pytanie otwarte
 // ?^ Prześlij plik (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
@@ -23,7 +24,19 @@
 //
 // Pytania oddziela pusta linia lub kolejny nagłówek "?". Linie "//" to komentarze.
 
-import type { EmailCriterion, EmailField, EmailMode, EmailOp, FileKind, Question, Worksheet } from './model';
+import type {
+  EmailCriterion,
+  EmailField,
+  EmailMode,
+  EmailOp,
+  FileKind,
+  MatchingQuestion,
+  MatchingStyle,
+  Question,
+  TableQuestion,
+  Worksheet,
+} from './model';
+import { linesToTable, splitBar, tableIssues, tableToLines } from './table';
 
 export interface ParseError {
   line: number;
@@ -42,13 +55,14 @@ const MARKERS: Record<string, Question['type'] | 'auto'> = {
   '?PF': 'truefalse',
   '?_': 'gaps',
   '?=': 'matching',
+  '?#': 'table',
   '?>': 'ordering',
   '?~': 'open',
   '?^': 'file',
   '?@': 'email',
 };
 
-const HEADER_RE = /^(\?PF|\?P|\?\?|\?_|\?=|\?>|\?~|\?\^|\?@|\?)(?:\s+|$)(.*)$/i;
+const HEADER_RE = /^(\?PF|\?P|\?\?|\?_|\?=|\?#|\?>|\?~|\?\^|\?@|\?)(?:\s+|$)(.*)$/i;
 const EMAIL_SETTING_RE = /^(od|pliki)\s*:\s*(.*)$/i;
 const EMAIL_CRITERION_RE = /^(do|dw|udw|temat|treść|tresc|załączniki?|zalaczniki?)\s*(!~|~|=)\s*(.*)$/i;
 const EMPTY_VALUE = '(puste)';
@@ -102,6 +116,17 @@ const POINTS_RE = /\s*\{\s*(\d+(?:[.,]\d+)?)\s*(?:pkt|p|punkt\w*)?\s*\}\s*$/i;
 const TF_INLINE_RE = /\s+=\s*(prawda|fałsz|falsz|tak|nie|p|f|true|false)\s*$/i;
 const FILE_OPTS_RE = /\s*\(([^()]*(?:pliki|typy|rozmiar)\s*:[^()]*)\)\s*$/i;
 const GAP_RE = /\[([^\]]*)\]/g;
+const STYLE_RE = /\s*\(\s*styl\s*:\s*([^()]*)\)\s*$/i;
+const EXTRA_RE = /^dodatkowe\s*:\s*(.*)$/i;
+
+const MATCHING_STYLES: Record<string, MatchingStyle> = {
+  linie: 'linie',
+  linia: 'linie',
+  kreski: 'linie',
+  lista: 'lista',
+  listy: 'lista',
+  rozwijana: 'lista',
+};
 
 const TRUE_WORDS = ['prawda', 'tak', 'p', 'true', '1'];
 const FALSE_WORDS = ['fałsz', 'falsz', 'nie', 'f', 'false', '0'];
@@ -310,8 +335,23 @@ function parseBlock(b: Block, id: string, errors: ParseError[]): Question | null
       return withPoints({ id, type: 'gaps', prompt, parts, gaps });
     }
     case 'matching': {
+      let prompt = header;
+      let style: MatchingStyle | undefined;
+      const sm = STYLE_RE.exec(prompt);
+      if (sm) {
+        prompt = prompt.slice(0, sm.index).trim();
+        const v = sm[1].trim().toLocaleLowerCase('pl');
+        if (!MATCHING_STYLES[v]) return err(`Nieznany styl „${sm[1].trim()}”. Dostępne: linie, lista.`);
+        if (MATCHING_STYLES[v] !== 'linie') style = MATCHING_STYLES[v];
+      }
       const pairs: [string, string][] = [];
+      const extra: string[] = [];
       for (const l of b.body) {
+        const ex = EXTRA_RE.exec(l.text);
+        if (ex) {
+          extra.push(...splitBar(ex[1]));
+          continue;
+        }
         const i = l.text.indexOf('=');
         if (i < 0) return err('Para musi mieć postać „lewa = prawa”.', l.line);
         const left = l.text.slice(0, i).trim();
@@ -320,10 +360,26 @@ function parseBlock(b: Block, id: string, errors: ParseError[]): Question | null
         pairs.push([left, right]);
       }
       if (pairs.length < 2) return err('Dopasowywanie potrzebuje co najmniej dwóch par w kolejnych liniach („lewa = prawa”).');
-      if (new Set(pairs.map((p) => p[1])).size !== pairs.length) {
-        return err('Prawe strony par muszą być różne.');
+      const q: MatchingQuestion = { id, type: 'matching', prompt, pairs };
+      if (extra.length) q.extra = extra;
+      if (style) q.style = style;
+      const problem = matchingIssue(q);
+      if (problem) return err(problem);
+      return withPoints(q);
+    }
+    case 'table': {
+      const extra: string[] = [];
+      const lines: string[] = [];
+      for (const l of b.body) {
+        const ex = EXTRA_RE.exec(l.text);
+        if (ex) extra.push(...splitBar(ex[1]));
+        else lines.push(l.text);
       }
-      return withPoints({ id, type: 'matching', prompt: header, pairs });
+      const q: TableQuestion = { id, type: 'table', prompt: header, ...linesToTable(lines) };
+      if (extra.length) q.extra = extra;
+      const problems = tableIssues(q);
+      if (problems.length) return err(problems[0]);
+      return withPoints(q);
     }
     case 'ordering': {
       const items = b.body.map((l) => l.text.replace(/^(-|\d+[.)])\s+/, '').trim()).filter((s) => s !== '');
@@ -453,7 +509,15 @@ export function serializeWorksheet(ws: Worksheet): string {
         break;
       }
       case 'matching':
-        out.push(...headerWithPrompt('?=', q), ...q.pairs.map(([l, r]) => `${l} = ${r}`));
+        out.push(
+          ...headerWithPrompt('?=', q, q.prompt, q.style && q.style !== 'linie' ? ` (styl: ${q.style})` : ''),
+          ...q.pairs.map(([l, r]) => `${l} = ${r}`),
+        );
+        if (q.extra?.length) out.push(`dodatkowe: ${q.extra.join(' | ')}`);
+        break;
+      case 'table':
+        out.push(...headerWithPrompt('?#', q), ...tableToLines(q));
+        if (q.extra?.length) out.push(`dodatkowe: ${q.extra.join(' | ')}`);
         break;
       case 'ordering':
         out.push(...headerWithPrompt('?>', q), ...q.items.map((i) => `- ${i}`));
@@ -515,3 +579,14 @@ e-mail: każde
 
 ?^ Prześlij zdjęcie rozwiązania zadania 5 z zeszytu. (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
 `;
+
+/** Problemy z pytaniem „dopasuj” wspólne dla parsera i edytora wizualnego. */
+export function matchingIssue(q: MatchingQuestion): string | null {
+  const rights = new Set(q.pairs.map((p) => p[1].trim()));
+  const extra = (q.extra ?? []).map((x) => x.trim());
+  if (extra.some((x) => x === '')) return 'Dodatkowy element nie może być pusty.';
+  const dup = extra.find((x) => rights.has(x));
+  if (dup) return `Dodatkowy element „${dup}” jest już prawą stroną jednej z par.`;
+  if (rights.size + new Set(extra).size < 2) return 'Po prawej muszą być co najmniej dwa różne elementy.';
+  return null;
+}

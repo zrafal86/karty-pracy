@@ -1,6 +1,7 @@
 import type { Question, Worksheet } from './model';
 import { EMAIL_FIELD_LABELS } from './model';
-import { parseFileNames } from './textFormat';
+import { matchingIssue, parseFileNames } from './textFormat';
+import { tableIssues } from './table';
 
 export interface ValidationIssue {
   /** Indeks pytania (od 0) albo null dla ustawień karty. */
@@ -10,7 +11,7 @@ export interface ValidationIssue {
 
 export function validateQuestion(q: Question): string[] {
   const out: string[] = [];
-  const needsPrompt = q.type !== 'gaps';
+  const needsPrompt = q.type !== 'gaps' && q.type !== 'table';
   if (needsPrompt && !q.prompt.trim()) out.push('Brak treści pytania.');
   if (q.points !== undefined && !(q.points > 0)) out.push('Liczba punktów musi być większa od zera.');
   switch (q.type) {
@@ -34,7 +35,13 @@ export function validateQuestion(q: Question): string[] {
     case 'matching':
       if (q.pairs.length < 2) out.push('Potrzebne są co najmniej dwie pary.');
       if (q.pairs.some(([l, r]) => !l.trim() || !r.trim())) out.push('Obie strony pary muszą być wypełnione.');
-      if (new Set(q.pairs.map((p) => p[1].trim())).size !== q.pairs.length) out.push('Prawe strony par muszą być różne.');
+      {
+        const problem = matchingIssue(q);
+        if (problem) out.push(problem);
+      }
+      break;
+    case 'table':
+      out.push(...tableIssues(q));
       break;
     case 'ordering':
       if (q.items.length < 2) out.push('Potrzebne są co najmniej dwa elementy.');
@@ -99,6 +106,18 @@ export function convertQuestion(q: Question | null, type: Question['type']): Que
       return { ...base, type, parts: ['Stolicą Polski jest ', '.'], gaps: [['Warszawa']] };
     case 'matching':
       return { ...base, type, pairs: [['', ''], ['', '']] };
+    case 'table':
+      return {
+        ...base,
+        type,
+        head: ['Państwo', 'Stolica'],
+        rows: [
+          ['Polska', null],
+          [null, 'Berlin'],
+        ],
+        blanks: ['Warszawa', 'Niemcy'],
+        extra: ['Rzym'],
+      };
     case 'ordering':
       return { ...base, type, items: ['', ''] };
     case 'open':

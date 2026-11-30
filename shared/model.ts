@@ -41,9 +41,29 @@ export interface GapsQuestion extends QuestionBase {
   gaps: string[][];
 }
 
+/** Jak uczeń łączy pary: kreskami między kolumnami albo listą rozwijaną. */
+export type MatchingStyle = 'linie' | 'lista';
+
 export interface MatchingQuestion extends QuestionBase {
   type: 'matching';
+  /** Prawe strony mogą się powtarzać (kilka elementów z lewej pasuje do jednego z prawej). */
   pairs: [string, string][];
+  /** Dodatkowe elementy po prawej, które nie pasują do niczego (dystraktory). */
+  extra?: string[];
+  /** Domyślnie „linie”. */
+  style?: MatchingStyle;
+}
+
+export interface TableQuestion extends QuestionBase {
+  type: 'table';
+  /** Wiersz nagłówka (opcjonalnie). */
+  head?: string[];
+  /** Komórki tabeli; null = puste pole, do którego uczeń wstawia kafelek. */
+  rows: (string | null)[][];
+  /** Poprawne kafelki dla kolejnych pustych pól (wierszami, od lewej). */
+  blanks: string[];
+  /** Dodatkowe kafelki, które nie pasują nigdzie (dystraktory). */
+  extra?: string[];
 }
 
 export interface OrderingQuestion extends QuestionBase {
@@ -95,6 +115,7 @@ export type Question =
   | ShortAnswerQuestion
   | GapsQuestion
   | MatchingQuestion
+  | TableQuestion
   | OrderingQuestion
   | OpenQuestion
   | FileQuestion
@@ -119,7 +140,28 @@ export type PublicQuestion =
   | { id: string; type: 'single' | 'multi'; prompt: string; points: number; options: string[] }
   | { id: string; type: 'truefalse' | 'short' | 'open'; prompt: string; points: number }
   | { id: string; type: 'gaps'; prompt: string; points: number; parts: string[] }
-  | { id: string; type: 'matching'; prompt: string; points: number; left: string[]; right: string[] }
+  | {
+      id: string;
+      type: 'matching';
+      prompt: string;
+      points: number;
+      left: string[];
+      /** Bez powtórzeń, przetasowane, z dystraktorami. */
+      right: string[];
+      style: MatchingStyle;
+      /** Czy element z prawej może pasować do kilku z lewej. */
+      reuse: boolean;
+    }
+  | {
+      id: string;
+      type: 'table';
+      prompt: string;
+      points: number;
+      head?: string[];
+      rows: (string | null)[][];
+      /** Kafelki do wstawienia (przetasowane, z dystraktorami). */
+      tiles: string[];
+    }
   | { id: string; type: 'ordering'; prompt: string; points: number; items: string[] }
   | {
       id: string;
@@ -156,6 +198,8 @@ export type AnswerValue =
   | { type: 'gaps'; values: string[] }
   /** Dla każdego elementu z lewej (w kolejności) – wybrany element z prawej. */
   | { type: 'matching'; values: string[] }
+  /** Dla każdego pustego pola (w kolejności) – wstawiony kafelek albo ''. */
+  | { type: 'table'; values: string[] }
   | { type: 'ordering'; items: string[] }
   | { type: 'open'; text: string }
   | { type: 'file'; files: UploadedFileRef[] }
@@ -208,6 +252,7 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   short: 'Krótka odpowiedź',
   gaps: 'Uzupełnij luki',
   matching: 'Dopasuj pary',
+  table: 'Tabela z kafelkami',
   ordering: 'Uporządkuj',
   open: 'Pytanie otwarte',
   file: 'Prześlij plik',

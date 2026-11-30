@@ -188,7 +188,7 @@ function apiClose_(id, closed) {
 
 // ---------------- Walidacja ----------------
 
-var QUESTION_TYPES_ = ['single', 'multi', 'truefalse', 'short', 'gaps', 'matching', 'ordering', 'open', 'file', 'email'];
+var QUESTION_TYPES_ = ['single', 'multi', 'truefalse', 'short', 'gaps', 'matching', 'table', 'ordering', 'open', 'file', 'email'];
 
 function validateWorksheet_(ws) {
   if (!ws || typeof ws !== 'object') throw apiError_('invalid', 'Brak danych karty.');
@@ -216,8 +216,35 @@ function validateWorksheet_(ws) {
 
 // ---------------- Arkusz ----------------
 
-var FIXED_COLS_BEFORE_ = ['Wysłano', 'Klasa', 'Uczeń', 'Punkty (auto)', 'Maks. (auto)', 'Do oceny ręcznej (maks.)'];
+var PERCENT_HEADER_ = 'Procent (auto)';
+/** Kolumna z procentem (1 = A) – zaraz po punktach. */
+var PERCENT_COL_ = 6;
+var PERCENT_FORMAT_ = '0%';
+var FIXED_COLS_BEFORE_ = ['Wysłano', 'Klasa', 'Uczeń', 'Punkty (auto)', 'Maks. (auto)', PERCENT_HEADER_, 'Do oceny ręcznej (maks.)'];
 var FIXED_COLS_AFTER_ = ['Ocena ręczna', 'Pliki', 'Raport PDF', 'ID zgłoszenia'];
+
+/** Ułamek 0..1 do komórki z formatem procentowym (pusta, gdy nie ma pytań ocenianych automatycznie). */
+function percentValue_(score, max) {
+  return Number(max) > 0 ? Math.round((Number(score) / Number(max)) * 10000) / 10000 : '';
+}
+
+/** Zakładki sprzed dodania kolumny z procentem: wstawia ją i wylicza procent dla istniejących wierszy. */
+function migratePercentColumn_(sheet) {
+  if (sheet.getLastRow() === 0) return;
+  var head = sheet.getRange(1, 1, 1, PERCENT_COL_).getValues()[0];
+  if (head[PERCENT_COL_ - 2] !== 'Maks. (auto)' || head[PERCENT_COL_ - 1] === PERCENT_HEADER_) return;
+  sheet.insertColumnAfter(PERCENT_COL_ - 1);
+  sheet.getRange(1, PERCENT_COL_).setValues([[PERCENT_HEADER_]]);
+  var n = sheet.getLastRow() - 1;
+  if (n < 1) return;
+  var values = sheet
+    .getRange(2, PERCENT_COL_ - 2, n, 2)
+    .getValues()
+    .map(function (r) {
+      return [r[0] === '' ? '' : percentValue_(r[0], r[1])];
+    });
+  sheet.getRange(2, PERCENT_COL_, n, 1).setValues(values).setNumberFormat(PERCENT_FORMAT_);
+}
 
 function resultsSheet_(rec, create) {
   var ss = spreadsheet_();
@@ -240,9 +267,10 @@ function resultsSheet_(rec, create) {
 }
 
 function writeHeader_(sheet, ws) {
+  migratePercentColumn_(sheet);
   var header = FIXED_COLS_BEFORE_.concat(
     ws.questions.map(function (q, i) {
-      var label = (q.prompt || 'Uzupełnij luki').replace(/\s+/g, ' ');
+      var label = (q.prompt || (q.type === 'table' ? 'Uzupełnij tabelę' : 'Uzupełnij luki')).replace(/\s+/g, ' ');
       return i + 1 + '. ' + (label.length > 60 ? label.slice(0, 59) + '…' : label);
     }),
     FIXED_COLS_AFTER_,

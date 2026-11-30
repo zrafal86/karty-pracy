@@ -192,17 +192,29 @@ export class FakeSheet {
     this.rows.push(row.slice());
     return this;
   }
+  /** Formaty liczb: klucz "wiersz:kolumna" (1-based). */
+  formats = new Map<string, string>();
   getRange(r: number, c: number, nr = 1, nc = 1) {
-    return {
+    const range = {
       setValues: (vals: any[][]) => {
         for (let i = 0; i < nr; i++) {
           this.rows[r - 1 + i] ??= [];
           for (let j = 0; j < nc; j++) this.rows[r - 1 + i][c - 1 + j] = vals[i][j];
         }
+        return range;
       },
       getValues: () =>
         Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => this.rows[r - 1 + i]?.[c - 1 + j] ?? '')),
+      setNumberFormat: (f: string) => {
+        for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) this.formats.set(`${r + i}:${c + j}`, f);
+        return range;
+      },
     };
+    return range;
+  }
+  insertColumnAfter(c: number) {
+    for (const row of this.rows) if (row.length > c) row.splice(c, 0, '');
+    return this;
   }
   setFrozenRows(n: number) {
     this.frozen = n;

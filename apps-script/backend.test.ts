@@ -124,8 +124,9 @@ describe('nauczyciel', () => {
     expect(post({ action: 'list', token }).data).toHaveLength(1);
     const ss = [...g.spreadsheets.values()][0];
     expect(ss.sheets.map((s) => s.name)).toEqual(['Ułamki – powtórka']);
-    expect(ss.sheets[0].rows[0].slice(0, 7)).toEqual([
-      'Wysłano', 'Klasa', 'Uczeń', 'Punkty (auto)', 'Maks. (auto)', 'Do oceny ręcznej (maks.)', '1. Ile to 1/2 + 1/4?',
+    expect(ss.sheets[0].rows[0].slice(0, 8)).toEqual([
+      'Wysłano', 'Klasa', 'Uczeń', 'Punkty (auto)', 'Maks. (auto)', 'Procent (auto)', 'Do oceny ręcznej (maks.)',
+      '1. Ile to 1/2 + 1/4?',
     ]);
   });
 
@@ -174,14 +175,18 @@ describe('uczeń', () => {
     const sheet = [...g.spreadsheets.values()][0].sheets[0];
     expect(sheet.rows).toHaveLength(2);
     const row = sheet.rows[1];
-    expect(row.slice(1, 6)).toEqual(['4b', 'Jan Kowalski', 7, 7, 3]);
-    expect(row[6]).toBe('✓ 3/4');
-    expect(row[13]).toBe('✎ Część całości');
-    expect(row[16]).toContain(fileId); // kolumna „Pliki”
+    expect(row.slice(1, 7)).toEqual(['4b', 'Jan Kowalski', 7, 7, 1, 3]);
+    expect(sheet.formats.get('2:6')).toBe('0%');
+    expect(row[7]).toBe('✓ 3/4');
+    expect(row[14]).toBe('✎ Część całości');
+    expect(row[17]).toContain(fileId); // kolumna „Pliki”
 
     expect(g.mails).toHaveLength(1);
     expect(g.mails[0].to).toBe('nauczyciel@example.com');
     expect(g.mails[0].subject).toContain('Jan Kowalski');
+    expect(g.mails[0].htmlBody).toContain('7 / 7 pkt (100%)');
+    const pdf = g.drive.walk(g.drive.roots[0]).find((x) => x.path.endsWith('.pdf'))!;
+    expect(pdf.file.content.toString()).toContain('<b>7 / 7</b> (100%)');
 
     expect(post({ action: 'list', token }).data[0].submissions).toBe(1);
 
@@ -226,7 +231,47 @@ describe('uczeń', () => {
     expect(pdf.file.content.toString()).toContain('✓ Do dokładnie: anna@x.pl');
 
     const row = [...g.spreadsheets.values()][0].sheets[0].rows[1];
-    expect(row[6]).toContain('Temat: Hej');
+    expect(row[7]).toContain('Temat: Hej');
+  });
+
+  it('submit tabeli z kafelkami i dopasowania z dystraktorem', () => {
+    const ws = parseWorksheet(
+      ['# Mapa', '', '?#', 'Polska | [Warszawa]', '[Niemcy] | Berlin', '', '?= Dopasuj', 'a = 1', 'b = 2', 'dodatkowe: 3'].join('\n'),
+    ).worksheet;
+    const id = save(ws);
+    const sheet = [...g.spreadsheets.values()][0].sheets[0];
+    expect(sheet.rows[0][7]).toBe('1. Uzupełnij tabelę');
+
+    const pub = get({ action: 'sheet', id }).data;
+    expect(pub.questions[0]).not.toHaveProperty('blanks');
+    expect(pub.questions[0].rows).toEqual([['Polska', null], [null, 'Berlin']]);
+    expect([...pub.questions[1].right].sort()).toEqual(['1', '2', '3']);
+
+    const r = submit(id, {
+      q1: { type: 'table', values: ['Warszawa', 'Rzym'] },
+      q2: { type: 'matching', values: ['1', '3'] },
+    });
+    expect(r.data).toEqual({ score: 1, maxAuto: 2, maxManual: 0 });
+    expect(sheet.rows[1][7]).toBe('◐ Polska | [Warszawa]; [Rzym] | Berlin');
+  });
+
+  it('procent: częściowy wynik i dopisanie kolumny w zakładce sprzed aktualizacji', () => {
+    const id = save(example());
+    const sheet = [...g.spreadsheets.values()][0].sheets[0];
+    // Zakładka w starym układzie (bez kolumny z procentem) z jednym wysłanym zgłoszeniem.
+    sheet.rows = [
+      ['Wysłano', 'Klasa', 'Uczeń', 'Punkty (auto)', 'Maks. (auto)', 'Do oceny ręcznej (maks.)', '1. Pytanie'],
+      ['2026-11-01', '4a', 'Ola', 3.5, 7, 3, '✓ 3/4'],
+    ];
+    const answers = perfectAnswers('x');
+    answers.q1 = { type: 'single', choice: 0 };
+    answers.q3 = { type: 'truefalse', value: false };
+    expect(submit(id, answers).data).toEqual({ score: 5, maxAuto: 7, maxManual: 3 });
+
+    expect(sheet.rows[0].slice(3, 8)).toEqual(['Punkty (auto)', 'Maks. (auto)', 'Procent (auto)', 'Do oceny ręcznej (maks.)', '1. Pytanie']);
+    expect(sheet.rows[1].slice(3, 7)).toEqual([3.5, 7, 0.5, 3]);
+    expect(sheet.rows[2].slice(3, 7)).toEqual([5, 7, 0.7143, 3]);
+    expect(g.mails[0].htmlBody).toContain('5 / 7 pkt (71%)');
   });
 
   it('karta zamknięta ręcznie albo po terminie', () => {

@@ -256,8 +256,20 @@ e-mail: każde | dzienne | brak
 ?_ Ala ma [kota|psa].
 
 ?= Dopasuj:
-pies = szczeka
-kot = miauczy
+pies = ssak
+kot = ssak
+wróbel = ptak
+dodatkowe: ryba | płaz
+// uczeń łączy kreskami; „?= Dopasuj: (styl: lista)” = listy rozwijane
+// „dodatkowe:” (opcjonalnie) = elementy bez pary
+
+?# Uzupełnij tabelę:
+Państwo | Stolica
+---
+Polska | [Warszawa]
+[Niemcy] | Berlin
+dodatkowe: Rzym | Madryt
+// uczeń wstawia kafelki w pola [ ]; „---” robi nagłówek z wiersza nad nim
 
 ?> Uporządkuj:
 - pierwszy

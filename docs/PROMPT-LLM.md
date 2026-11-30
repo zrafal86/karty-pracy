@@ -65,26 +65,41 @@ e-mail: każde
 ?_ Uzupełnij zdanie:
 Planeta [Ziemia] obiega Słońce w ciągu około [365|trzystu sześćdziesięciu pięciu] dni.
 
-6. Dopasowywanie: `?=`, dalej pary `lewa = prawa` (min. 2). Prawe strony muszą być różne.
+6. Dopasowywanie: `?=`, dalej pary `lewa = prawa` (min. 2). Uczeń łączy je kreskami. Prawa strona może
+   się powtarzać (kilka elementów pasuje do jednej kategorii). Opcjonalnie linia `dodatkowe: a | b` z elementami
+   po prawej bez pary. `(styl: lista)` na końcu linii pytania (przed punktami) daje listy rozwijane zamiast kresek.
 ?= Dopasuj planetę do cechy: {3 pkt}
 Mars = Czerwona Planeta
 Saturn = Wyraźne pierścienie
 Wenus = Najgorętsza planeta
+dodatkowe: Najmniejsza planeta
 
-7. Porządkowanie: `?>`, dalej elementy w POPRAWNEJ kolejności (aplikacja sama je przetasuje), każdy po `- `.
+7. Tabela z kafelkami: `?#`, dalej wiersze tabeli z komórkami oddzielonymi `|` (każdy wiersz z tą samą liczbą
+   komórek). Opcjonalny nagłówek: pierwszy wiersz, a pod nim linia `---`. Komórka `[odpowiedź]` to puste pole:
+   uczeń wstawia do niego kafelek z puli (pula = odpowiedzi ze wszystkich pustych pól + opcjonalna linia
+   `dodatkowe: a | b`). Puste pola mogą być w dowolnej kolumnie, ale zajmują całą komórkę.
+?# Uzupełnij tabelę planet: {4 pkt}
+Planeta | Typ | Kolejność od Słońca
+---
+Merkury | [skalista] | 1
+[Jowisz] | gazowa | 5
+Neptun | [gazowa] | [8]
+dodatkowe: Pluton | 9
+
+8. Porządkowanie: `?>`, dalej elementy w POPRAWNEJ kolejności (aplikacja sama je przetasuje), każdy po `- `.
 ?> Ułóż od najbliższej do najdalszej od Słońca:
 - Merkury
 - Wenus
 - Ziemia
 
-8. Pytanie otwarte (ocena ręczna): `?~`.
+9. Pytanie otwarte (ocena ręczna): `?~`.
 ?~ Wyjaśnij własnymi słowami, skąd biorą się pory roku. {3 pkt}
 
-9. Przesłanie pliku/zdjęcia (ocena ręczna): `?^`, opcje w nawiasie na końcu linii (przed punktami).
+10. Przesłanie pliku/zdjęcia (ocena ręczna): `?^`, opcje w nawiasie na końcu linii (przed punktami).
    typy: obrazy, pdf, dokumenty; pliki: 1–20; rozmiar: 1–25 (MB).
 ?^ Prześlij zdjęcie rysunku z zeszytu. (pliki: 2, typy: obrazy, pdf, rozmiar: 10)
 
-10. Symulowany e-mail: `?@`, polecenie, opcjonalnie `od:` (adres nadawcy) i `pliki:` (udawany pulpit
+11. Symulowany e-mail: `?@`, polecenie, opcjonalnie `od:` (adres nadawcy) i `pliki:` (udawany pulpit
     z plikami do załączenia, dodaj też pliki niepasujące), potem kryteria oceny, każde w osobnej linii:
     `pole warunek wartość`. Pola: do, dw, udw, temat, treść, załącznik. Warunki: `=` dokładnie (adresy
     i załączniki jako zestaw), `~` zawiera, `!~` nie zawiera. Warianty przez `|`, kilka adresów/plików
@@ -106,7 +121,9 @@ załącznik = zwolnienie_lekarskie.pdf
 - W pytaniach `?`/`??` linie zaczynające się od `+ `, `- ` lub `=` są odpowiedziami, więc nie zaczynaj tak treści.
 - Odpowiedzi wyboru: min. 2, żadna pusta, bez powtórzeń, bez „wszystkie powyższe” / „żadna z powyższych”.
 - W `?_` nawiasy kwadratowe służą wyłącznie do luk; nie używaj ich w innym celu. Luka nie może być pusta.
-- W `?=` lewa strona nie może zawierać znaku `=` (dzielone po pierwszym `=`).
+- W `?=` lewa strona nie może zawierać znaku `=` (dzielone po pierwszym `=`). Elementy z `dodatkowe:` nie mogą
+  powtarzać żadnej prawej strony.
+- W `?#` komórki nie mogą zawierać `|` ani nawiasów kwadratowych poza pustym polem; pusty wiersz kończy tabelę.
 - W `?>` elementy muszą być różne.
 - W `?P` zdanie ma być jednoznacznie prawdziwe albo fałszywe; ustawienie `= prawda/fałsz` na końcu linii.
 - W `?@` linie polecenia nie mogą zaczynać się od `od:`, `pliki:` ani od nazwy pola z `=`, `~`, `!~`.

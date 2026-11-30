@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { EXAMPLE_TEXT, parseWorksheet, serializeWorksheet } from './textFormat';
 
 describe('parseWorksheet', () => {
@@ -123,5 +124,107 @@ describe('e-mail (?@)', () => {
     expect(errs('do =')[0]).toMatch(/Podaj wartość/);
     expect(errs('temat ~ (puste)')[0]).toMatch(/tylko z „=”/);
     expect(errs('pliki: a.pdf\nzałącznik = b.pdf')[0]).toMatch(/Pliku „b.pdf”/);
+  });
+});
+
+describe('dopasowywanie (?=): styl, dodatkowe, powtórzenia', () => {
+  const src = '# T\n\n?= Przyporządkuj: (styl: lista) {2 pkt}\npies = ssak\nkot = ssak\nwróbel = ptak\ndodatkowe: ryba | płaz';
+
+  it('parsuje styl, dystraktory i powtarzające się prawe strony', () => {
+    const { worksheet, errors } = parseWorksheet(src);
+    expect(errors).toEqual([]);
+    expect(worksheet.questions[0]).toEqual({
+      id: 'q1',
+      type: 'matching',
+      prompt: 'Przyporządkuj:',
+      points: 2,
+      style: 'lista',
+      pairs: [['pies', 'ssak'], ['kot', 'ssak'], ['wróbel', 'ptak']],
+      extra: ['ryba', 'płaz'],
+    });
+  });
+
+  it('domyślny styl „linie” nie jest zapisywany; round-trip', () => {
+    const plain = parseWorksheet('# T\n\n?= Dopasuj: (styl: kreski)\na = 1\nb = 2').worksheet.questions[0];
+    expect(plain).not.toHaveProperty('style');
+    const first = parseWorksheet(src).worksheet;
+    expect(serializeWorksheet(first)).toContain('?= Przyporządkuj: (styl: lista) {2 pkt}\n');
+    expect(parseWorksheet(serializeWorksheet(first)).worksheet).toEqual(first);
+  });
+
+  it('zgłasza błędy', () => {
+    const errs = (s: string) => parseWorksheet(`# T\n\n${s}`).errors.map((e) => e.message);
+    expect(errs('?= D (styl: strzałki)\na = 1\nb = 2')[0]).toMatch(/Nieznany styl/);
+    expect(errs('?= D\na = 1\nb = 2\ndodatkowe: 1')[0]).toMatch(/„1” jest już/);
+    expect(errs('?= D\na = 1\nb = 1')[0]).toMatch(/dwa różne/);
+  });
+});
+
+describe('tabela z kafelkami (?#)', () => {
+  const src = [
+    '# T',
+    '',
+    '?# Uzupełnij tabelę: {3 pkt}',
+    '| Państwo | Stolica |',
+    '|---|---|',
+    '| Polska | [Warszawa] |',
+    '| [Niemcy] | Berlin |',
+    '| Francja | [ Paryż ] |',
+    'dodatkowe: Rzym | Madryt',
+  ].join('\n');
+
+  it('parsuje nagłówek, puste pola i dodatkowe kafelki', () => {
+    const { worksheet, errors } = parseWorksheet(src);
+    expect(errors).toEqual([]);
+    expect(worksheet.questions[0]).toEqual({
+      id: 'q1',
+      type: 'table',
+      prompt: 'Uzupełnij tabelę:',
+      points: 3,
+      head: ['Państwo', 'Stolica'],
+      rows: [
+        ['Polska', null],
+        [null, 'Berlin'],
+        ['Francja', null],
+      ],
+      blanks: ['Warszawa', 'Niemcy', 'Paryż'],
+      extra: ['Rzym', 'Madryt'],
+    });
+  });
+
+  it('bez nagłówka i bez polecenia; round-trip', () => {
+    const t = parseWorksheet('# T\n\n?#\na | [b] | c\n[d] | e | f').worksheet.questions[0];
+    expect(t).toMatchObject({ prompt: '', rows: [['a', null, 'c'], [null, 'e', 'f']], blanks: ['b', 'd'] });
+    expect(t).not.toHaveProperty('head');
+    const first = parseWorksheet(src).worksheet;
+    expect(parseWorksheet(serializeWorksheet(first)).worksheet).toEqual(first);
+  });
+
+  it('zgłasza błędy', () => {
+    const errs = (body: string) => parseWorksheet(`# T\n\n?# Tabela\n${body}`).errors.map((e) => e.message);
+    expect(errs('a | [b]\nc')[0]).toMatch(/Wiersz 2 ma 1 kom\., a powinien mieć 2/);
+    expect(errs('a | ok. [5] mln')[0]).toMatch(/całą komórkę/);
+    expect(errs('a | b')[0]).toMatch(/Zaznacz puste pola/);
+    expect(errs('a | []')[0]).toMatch(/musi zawierać/);
+    expect(errs('')[0]).toMatch(/Dodaj wiersze/);
+  });
+});
+
+describe('docs/przyklady/dopasowania-i-tabele.txt', () => {
+  const text = readFileSync(new URL('../docs/przyklady/dopasowania-i-tabele.txt', import.meta.url), 'utf8');
+
+  it('parsuje się bez błędów i pokazuje wszystkie warianty', () => {
+    const { worksheet, errors } = parseWorksheet(text);
+    expect(errors).toEqual([]);
+    const [pairs, groups, list, countries, md, noHead] = worksheet.questions;
+    expect(worksheet.questions.map((q) => q.type)).toEqual(['matching', 'matching', 'matching', 'table', 'table', 'table']);
+    expect(pairs).not.toHaveProperty('style');
+    expect(groups).toMatchObject({ extra: ['ryba', 'płaz'] });
+    expect(list).toMatchObject({ style: 'lista', prompt: 'Dopasuj angielskie słowo do polskiego:' });
+    expect(countries).toMatchObject({ head: ['Państwo', 'Stolica', 'Kontynent'], blanks: ['Warszawa', 'Egipt', 'Afryka', 'Tokio'] });
+    expect(md).toMatchObject({ head: ['Liczba', 'Połowa', 'Podwojenie'], blanks: ['5', '8', '16', '1,5'] });
+    expect(noHead).toMatchObject({ prompt: '', blanks: ['rzeczownik', 'przymiotnik', 'czasownik', 'rzeczownik'] });
+    expect(noHead).not.toHaveProperty('head');
+    expect(parseWorksheet(serializeWorksheet(worksheet)).worksheet).toEqual(worksheet);
   });
 });

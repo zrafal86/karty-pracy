@@ -343,6 +343,229 @@ textarea.text-input {
   color: var(--muted);
 }
 
+/* ---------- Dopasowywanie kreskami ---------- */
+
+.matching-lines {
+  --m0: #2f6b4f;
+  --m1: #1f5fae;
+  --m2: #b0521c;
+  --m3: #7b3fa6;
+  --m4: #a8326e;
+  --m5: #2b7f8a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .matching-lines {
+    --m0: #6cc19a;
+    --m1: #7fb0f0;
+    --m2: #f0a060;
+    --m3: #c49af0;
+    --m4: #f08cbc;
+    --m5: #6cc8d4;
+  }
+}
+
+.ml-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: clamp(2.5rem, 16%, 7rem);
+  align-items: start;
+  margin-bottom: 0.5rem;
+}
+
+.ml-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  /* Nad kafelkami – kreska dochodzi do samej kropki. */
+  z-index: 1;
+}
+
+.ml-svg line {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.ml-svg line.temp {
+  stroke: var(--muted);
+  stroke-dasharray: 6 5;
+}
+
+.ml-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ml-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ml-item .txt {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.ml-item.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.ml-item .dot {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: var(--card);
+  position: relative;
+  /* Przeciąganie kropki nie przewija strony na telefonie. */
+  touch-action: none;
+}
+
+/* Większy obszar chwytania kropki palcem. */
+.ml-item .dot::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+
+.ml-item.linked .dot {
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.mc0 { --m: var(--m0); }
+.mc1 { --m: var(--m1); }
+.mc2 { --m: var(--m2); }
+.mc3 { --m: var(--m3); }
+.mc4 { --m: var(--m4); }
+.mc5 { --m: var(--m5); }
+
+.ml-svg line[class^="mc"] {
+  stroke: var(--m);
+}
+
+.ml-item.linked .dot {
+  color: var(--m);
+}
+
+/* ---------- Tabela z kafelkami ---------- */
+
+.tt-scroll {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+}
+
+.tt {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.tt th,
+.tt td {
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tt th {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.tt td.tt-cell {
+  padding: 0.3rem;
+}
+
+.tt-slotwrap {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.tt-slot {
+  flex: 1;
+  min-width: 6em;
+  min-height: 40px;
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  background: transparent;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tt-slot.filled {
+  border-style: solid;
+  background: var(--accent-soft);
+  font-weight: 600;
+  touch-action: none;
+}
+
+.tt-slot.selected,
+.tile.selected {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.tt-clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.2rem;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.tt-bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 52px;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.tile {
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 0.35rem 0.75rem;
+  min-height: 40px;
+  font-weight: 600;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.tile.ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  box-shadow: var(--shadow);
+  opacity: 0.9;
+}
+
 .ordering ol {
   padding: 0;
   margin: 0 0 0.75rem;

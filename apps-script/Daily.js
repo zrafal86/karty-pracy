@@ -27,7 +27,9 @@ function notify_(mode, info) {
 }
 
 function scoreText_(info) {
-  var s = info.maxAuto ? fmt_(info.score) + ' / ' + fmt_(info.maxAuto) + ' pkt' : 'brak zadań ocenianych automatycznie';
+  var s = info.maxAuto
+    ? fmt_(info.score) + ' / ' + fmt_(info.maxAuto) + ' pkt (' + Shared.percent(info.score, info.maxAuto) + '%)'
+    : 'brak zadań ocenianych automatycznie';
   if (info.maxManual) s += ' (+ ' + fmt_(info.maxManual) + ' pkt do oceny)';
   return s;
 }

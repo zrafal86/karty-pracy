@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
-import type { EmailField, EmailMode, EmailOp, FileKind, Question, QuestionType, Worksheet } from '@shared/model';
+import type { EmailField, EmailMode, EmailOp, FileKind, MatchingStyle, Question, QuestionType, Worksheet } from '@shared/model';
 import { EMAIL_FIELD_LABELS, EMAIL_OP_LABELS, QUESTION_TYPE_LABELS } from '@shared/model';
 import { formatEmailValues, parseEmailValues, parseFileNames } from '@shared/textFormat';
+import { linesToTable, splitBar, tableToLines } from '@shared/table';
 import { convertQuestion, gapsToSource, renumber, sourceToGaps, validateQuestion } from '@shared/validate';
 
 const TYPES = Object.keys(QUESTION_TYPE_LABELS) as QuestionType[];
@@ -134,10 +135,10 @@ function QuestionCard({ q, index, count, onChange, onMove, onDelete, onDuplicate
         </button>
       </header>
 
-      {q.type === 'gaps' ? (
+      {q.type === 'gaps' || q.type === 'table' ? (
         <input
           type="text"
-          placeholder="Polecenie (opcjonalnie), np. Uzupełnij zdania"
+          placeholder={q.type === 'table' ? 'Polecenie (opcjonalnie), np. Uzupełnij tabelę' : 'Polecenie (opcjonalnie), np. Uzupełnij zdania'}
           value={q.prompt}
           onInput={(e) => onChange({ ...q, prompt: e.currentTarget.value })}
         />
@@ -314,7 +315,57 @@ function QuestionBody({ q, onChange }: { q: Question; onChange: (q: Question) =>
           <button type="button" class="link small" onClick={() => onChange({ ...q, pairs: [...q.pairs, ['', '']] })}>
             + dodaj parę
           </button>
-          <p class="hint">Uczeń zobaczy prawe strony w losowej kolejności.</p>
+          <div class="settings-grid">
+            <label>
+              Dodatkowe elementy po prawej, bez pary (oddziel |)
+              <ParsedInput
+                value={q.extra ?? []}
+                format={(x) => x.join(' | ')}
+                parse={splitBar}
+                placeholder="np. Rzym | Madryt"
+                onChange={(extra) => {
+                  const { extra: _old, ...rest } = q;
+                  onChange(extra.length ? { ...rest, extra } : rest);
+                }}
+              />
+            </label>
+            <label>
+              Uczeń łączy pary
+              <select
+                value={q.style ?? 'linie'}
+                onChange={(e) => {
+                  const { style: _old, ...rest } = q;
+                  const style = e.currentTarget.value as MatchingStyle;
+                  onChange(style === 'linie' ? rest : { ...rest, style });
+                }}
+              >
+                <option value="linie">kreskami między kolumnami</option>
+                <option value="lista">wybierając z listy</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint">
+            Uczeń zobaczy prawe strony w losowej kolejności. Ta sama prawa strona może pasować do kilku elementów z lewej.
+          </p>
+        </div>
+      );
+    case 'table':
+      return (
+        <div>
+          <TableSource q={q} onChange={onChange} />
+          <label class="field small">
+            Dodatkowe kafelki, które nie pasują nigdzie (oddziel |)
+            <ParsedInput
+              value={q.extra ?? []}
+              format={(x) => x.join(' | ')}
+              parse={splitBar}
+              placeholder="np. Rzym | Madryt"
+              onChange={(extra) => {
+                const { extra: _old, ...rest } = q;
+                onChange(extra.length ? { ...rest, extra } : rest);
+              }}
+            />
+          </label>
         </div>
       );
     case 'ordering':
@@ -506,6 +557,29 @@ function GapsSource({ q, onChange }: { q: Extract<Question, { type: 'gaps' }>; o
           const v = e.currentTarget.value;
           setSource(v);
           onChange({ ...q, ...sourceToGaps(v) });
+        }}
+      />
+    </label>
+  );
+}
+
+function TableSource({ q, onChange }: { q: Extract<Question, { type: 'table' }>; onChange: (q: Question) => void }) {
+  // Lokalny tekst – jak w lukach: kursor nie skacze przy niedomkniętym nawiasie.
+  const canonical = tableToLines(q).join('\n');
+  const [source, setSource] = useState(canonical);
+  const shown = tableToLines(linesToTable(source.split('\n'))).join('\n') === canonical ? source : canonical;
+  return (
+    <label class="field small">
+      Tabela – komórki oddziel |, puste pole to [poprawny kafelek], linia --- pod pierwszym wierszem robi z niego nagłówek
+      <textarea
+        rows={Math.max(4, q.rows.length + (q.head ? 2 : 0) + 1)}
+        value={shown}
+        placeholder={'Państwo | Stolica\n---\nPolska | [Warszawa]\n[Niemcy] | Berlin'}
+        onInput={(e) => {
+          const v = e.currentTarget.value;
+          setSource(v);
+          const { head: _old, ...rest } = q;
+          onChange({ ...rest, ...linesToTable(v.split('\n')) });
         }}
       />
     </label>

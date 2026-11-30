@@ -98,7 +98,8 @@ e-mail: każde
 | `?` z linią `= …` | krótka odpowiedź (warianty oddzielone `\|`) | automatycznie, bez znaczenia wielkości liter i kropki na końcu |
 | `?P … = prawda/fałsz` | prawda / fałsz | automatycznie |
 | `?_` + `[odpowiedź]` | luki w tekście | automatycznie, częściowe punkty |
-| `?=` + linie `lewa = prawa` | dopasuj pary | automatycznie, częściowe punkty |
+| `?=` + linie `lewa = prawa` | dopasuj pary (kreskami albo z listy) | automatycznie, częściowe punkty |
+| `?#` + wiersze `a \| [b]` | tabela z kafelkami do wstawienia | automatycznie, częściowe punkty |
 | `?>` + elementy w poprawnej kolejności | uporządkuj | automatycznie, częściowe punkty |
 | `?~` | pytanie otwarte | ręcznie (w arkuszu) |
 | `?^` | prześlij plik lub zdjęcie | ręcznie |
@@ -109,6 +110,51 @@ e-mail: każde
 - Linie zaczynające się od `//` to komentarze, których uczeń nie zobaczy.
 - Ustawienia na górze: `termin` (ostatni dzień, włącznie), `pokaż wynik` (czy uczeń widzi punkty po wysłaniu),
   `e-mail` (`każde`, `dzienne` albo `brak`).
+
+### Dopasowywanie (`?=`)
+
+Uczeń łączy elementy kreskami: stuka element po lewej, potem pasujący po prawej (albo przeciąga kreskę od kropki).
+Ponowne stuknięcie tej samej pary usuwa połączenie.
+
+```
+?= Przyporządkuj zwierzę do gromady: {3 pkt}
+pies = ssak
+kot = ssak
+wróbel = ptak
+dodatkowe: ryba | płaz
+```
+
+- Ta sama prawa strona może pasować do kilku elementów z lewej (tu: „ssak”). Uczeń zobaczy ją raz i dostanie
+  podpowiedź, że może poprowadzić do niej kilka kresek.
+- `dodatkowe:` to elementy po prawej bez pary, oddzielone `|`. Utrudniają zgadywanie metodą eliminacji.
+- `(styl: lista)` na końcu linii z `?=` (przed punktami) pokazuje zamiast kresek listy rozwijane.
+- Punkty dzielą się po równo między elementy z lewej.
+
+Więcej przykładów: [przyklady/dopasowania-i-tabele.txt](przyklady/dopasowania-i-tabele.txt).
+
+### Tabela z kafelkami (`?#`)
+
+Każda komórka w nawiasach kwadratowych to puste pole. Jej treść staje się kafelkiem, który uczeń wstawia
+w pole stuknięciami (kafelek, potem pole) albo przeciągając. Puste pola mogą być w dowolnej kolumnie.
+
+```
+?# Uzupełnij tabelę: {3 pkt}
+Państwo | Stolica | Kontynent
+---
+Polska | [Warszawa] | Europa
+[Egipt] | Kair | [Afryka]
+dodatkowe: Rzym | Azja
+```
+
+- Komórki oddzielasz znakiem `|`. Każdy wiersz musi mieć tyle samo komórek.
+- Linia `---` pod pierwszym wierszem robi z niego nagłówek (opcjonalnie). Działa też zapis tabeli z Markdownu
+  (`| a | b |` i `|---|---|`).
+- Puste pole zajmuje całą komórkę: `[Warszawa]`, a nie `ok. [5] mln`.
+- `dodatkowe:` to kafelki, które nie pasują nigdzie, oddzielone `|`.
+- Jeśli dwa pola mają tę samą odpowiedź, uczeń dostanie dwa takie same kafelki.
+- Punkty dzielą się po równo między puste pola.
+
+Więcej przykładów: [przyklady/dopasowania-i-tabele.txt](przyklady/dopasowania-i-tabele.txt).
 
 ### Zadanie „Napisz e-mail” (`?@`)
 
@@ -166,8 +212,9 @@ kilku uczniów korzysta z jednego tabletu, po wysłaniu jest przycisk „Nowy uc
 ## 4. Wyniki
 
 - **Arkusz „Karty pracy – wyniki”** ma jedną zakładkę na każdą kartę i jeden wiersz na ucznia. W kolumnach pytań
-  odpowiedzi są oznaczone: ✓ dobrze, ◐ częściowo, ✗ źle, ✎ do Twojej oceny. Kolumna „Ocena ręczna” jest
-  przeznaczona na Twoje punkty.
+  odpowiedzi są oznaczone: ✓ dobrze, ◐ częściowo, ✗ źle, ✎ do Twojej oceny. Obok punktów jest kolumna
+  „Procent (auto)” z wynikiem z zadań ocenianych automatycznie. Ten procent jest też w e-mailu i w raporcie PDF.
+  Kolumna „Ocena ręczna” jest przeznaczona na Twoje punkty.
 - **Folder karty** (`Karty pracy / <tytuł> – wyniki / <klasa> <uczeń>`) zawiera raport PDF, przesłane pliki
   i `odpowiedzi.json`.
 - **Udostępnienie folderu linkiem**: na liście kart zaznacz „link do folderu”. Każdy, kto ma link, może wtedy
