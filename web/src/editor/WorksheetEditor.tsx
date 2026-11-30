@@ -267,5 +267,15 @@ kot = miauczy
 
 ?^ Prześlij zdjęcie (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
 
+?@ Napisz e-mail do wychowawczyni…
+od: uczen@szkola.pl
+pliki: zwolnienie.pdf, wakacje.jpg
+do = anna@szkola.pl
+udw = (puste)
+temat ~ usprawiedliwienie | nieobecność
+treść ~ dzień dobry
+załącznik = zwolnienie.pdf
+   (= dokładnie, ~ zawiera, !~ nie zawiera)
+
 Punkty: {2 pkt} na końcu linii z „?”.
 Pytania oddzielaj pustą linią.`;

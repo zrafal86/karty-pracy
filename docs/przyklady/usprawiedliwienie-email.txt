@@ -1,0 +1,17 @@
+# E-mail do wychowawczyni
+opis: Napisz wiadomość e-mail tak, jak w prawdziwej poczcie. Pamiętaj o temacie, powitaniu i podpisie.
+pokaż wynik: tak
+e-mail: każde
+
+// Symulowana poczta: uczeń widzi okno „Nowa wiadomość” i udawany pulpit z plikami.
+// Ocena to odsetek spełnionych kryteriów: = dokładnie, ~ zawiera, !~ nie zawiera.
+?@ Byłeś(-aś) chory(-a) w poniedziałek. Napisz do wychowawczyni, pani Anny Nowak (anna.nowak@szkola.pl), wiadomość z prośbą o usprawiedliwienie nieobecności. Do wiadomości (DW) dodaj sekretariat: sekretariat@szkola.pl. Dołącz zwolnienie lekarskie. {6 pkt}
+od: uczen@szkola.pl
+pliki: zwolnienie_lekarskie.pdf, zdjęcie_z_wakacji.jpg, prezentacja_historia.pptx, gra.exe
+do = anna.nowak@szkola.pl
+dw = sekretariat@szkola.pl
+udw = (puste)
+temat ~ usprawiedliwienie | nieobecność | nieobecności
+treść ~ dzień dobry | szanowna pani
+treść ~ pozdrawiam | z poważaniem
+załącznik = zwolnienie_lekarskie.pdf

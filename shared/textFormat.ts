@@ -18,10 +18,12 @@
 // ?> Uporządkuj:         (dalej elementy w poprawnej kolejności)
 // ?~ Pytanie otwarte
 // ?^ Prześlij plik (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
+// ?@ Napisz e-mail…      (dalej: "od: adres", "pliki: a.pdf, b.jpg" i kryteria
+//                         "do|dw|udw|temat|treść|załącznik  =|~|!~  wariant | wariant")
 //
 // Pytania oddziela pusta linia lub kolejny nagłówek "?". Linie "//" to komentarze.
 
-import type { EmailMode, FileKind, Question, Worksheet } from './model';
+import type { EmailCriterion, EmailField, EmailMode, EmailOp, FileKind, Question, Worksheet } from './model';
 
 export interface ParseError {
   line: number;
@@ -43,9 +45,59 @@ const MARKERS: Record<string, Question['type'] | 'auto'> = {
   '?>': 'ordering',
   '?~': 'open',
   '?^': 'file',
+  '?@': 'email',
 };
 
-const HEADER_RE = /^(\?PF|\?P|\?\?|\?_|\?=|\?>|\?~|\?\^|\?)(?:\s+|$)(.*)$/i;
+const HEADER_RE = /^(\?PF|\?P|\?\?|\?_|\?=|\?>|\?~|\?\^|\?@|\?)(?:\s+|$)(.*)$/i;
+const EMAIL_SETTING_RE = /^(od|pliki)\s*:\s*(.*)$/i;
+const EMAIL_CRITERION_RE = /^(do|dw|udw|temat|treść|tresc|załączniki?|zalaczniki?)\s*(!~|~|=)\s*(.*)$/i;
+const EMPTY_VALUE = '(puste)';
+
+const EMAIL_FIELD_KEYS: Record<string, EmailField> = {
+  do: 'to',
+  dw: 'cc',
+  udw: 'bcc',
+  temat: 'subject',
+  treść: 'body',
+  tresc: 'body',
+  załącznik: 'attachments',
+  załączniki: 'attachments',
+  zalacznik: 'attachments',
+  zalaczniki: 'attachments',
+};
+
+const EMAIL_FIELD_TEXT: Record<EmailField, string> = {
+  to: 'do',
+  cc: 'dw',
+  bcc: 'udw',
+  subject: 'temat',
+  body: 'treść',
+  attachments: 'załącznik',
+};
+
+/** "a | (puste)" -> ["a", ""] – pusty wariant oznacza „pole puste”. */
+export function parseEmailValues(s: string): string[] {
+  return s
+    .split('|')
+    .map((x) => x.trim())
+    .filter((x) => x !== '')
+    .map((x) => (x.toLocaleLowerCase('pl') === EMPTY_VALUE ? '' : x));
+}
+
+export function formatEmailValues(values: string[]): string {
+  return values.map((v) => (v === '' ? EMPTY_VALUE : v)).join(' | ');
+}
+
+export function parseFileNames(s: string): string[] {
+  return [
+    ...new Set(
+      s
+        .split(/[,;]/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
 const POINTS_RE = /\s*\{\s*(\d+(?:[.,]\d+)?)\s*(?:pkt|p|punkt\w*)?\s*\}\s*$/i;
 const TF_INLINE_RE = /\s+=\s*(prawda|fałsz|falsz|tak|nie|p|f|true|false)\s*$/i;
 const FILE_OPTS_RE = /\s*\(([^()]*(?:pliki|typy|rozmiar)\s*:[^()]*)\)\s*$/i;
@@ -312,6 +364,48 @@ function parseBlock(b: Block, id: string, errors: ParseError[]): Question | null
       if (!prompt) return err('Brak treści polecenia.');
       return withPoints({ id, type: 'file', prompt, maxFiles, maxSizeMB, accept });
     }
+    case 'email': {
+      let from: string | undefined;
+      let files: string[] = [];
+      const criteria: EmailCriterion[] = [];
+      const criteriaLines: number[] = [];
+      const promptLines: string[] = [];
+      for (const l of b.body) {
+        const setting = EMAIL_SETTING_RE.exec(l.text);
+        if (setting) {
+          if (setting[1].toLocaleLowerCase('pl') === 'od') from = setting[2].trim() || undefined;
+          else files = parseFileNames(setting[2]);
+          continue;
+        }
+        const c = EMAIL_CRITERION_RE.exec(l.text);
+        if (!c) {
+          promptLines.push(l.text);
+          continue;
+        }
+        const field = EMAIL_FIELD_KEYS[c[1].toLocaleLowerCase('pl')];
+        const op = c[2] as EmailOp;
+        const values = parseEmailValues(c[3]);
+        if (values.length === 0) return err(`Podaj wartość po „${op}” (albo ${EMPTY_VALUE}, gdy pole ma zostać puste).`, l.line);
+        if (op !== '=' && values.includes('')) return err(`${EMPTY_VALUE} działa tylko z „=”.`, l.line);
+        criteria.push({ field, op, values });
+        criteriaLines.push(l.line);
+      }
+      const prompt = joinPrompt(promptLines);
+      if (!prompt) return err('Brak treści polecenia.');
+      if (criteria.length === 0) {
+        return err('Dodaj co najmniej jedno kryterium oceny, np. „do = anna@szkola.pl” albo „temat ~ wycieczka”.');
+      }
+      const known = new Set(files.map((f) => f.toLocaleLowerCase('pl')));
+      for (let i = 0; i < criteria.length; i++) {
+        if (criteria[i].field !== 'attachments') continue;
+        for (const name of criteria[i].values.flatMap(parseFileNames)) {
+          if (!known.has(name.toLocaleLowerCase('pl'))) {
+            return err(`Pliku „${name}” nie ma na liście „pliki: …”.`, criteriaLines[i]);
+          }
+        }
+      }
+      return withPoints({ id, type: 'email', prompt, ...(from ? { from } : {}), files, criteria });
+    }
   }
   return err('Nieznany typ pytania.');
 }
@@ -373,6 +467,12 @@ export function serializeWorksheet(ws: Worksheet): string {
         out.push(`?^ ${first}${opts}${pointsSuffix(q)}`, ...rest);
         break;
       }
+      case 'email':
+        out.push(...headerWithPrompt('?@', q));
+        if (q.from) out.push(`od: ${q.from}`);
+        if (q.files.length) out.push(`pliki: ${q.files.join(', ')}`);
+        for (const c of q.criteria) out.push(`${EMAIL_FIELD_TEXT[c.field]} ${c.op} ${formatEmailValues(c.values)}`);
+        break;
     }
   }
   return out.join('\n') + '\n';

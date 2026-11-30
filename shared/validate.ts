@@ -1,4 +1,6 @@
 import type { Question, Worksheet } from './model';
+import { EMAIL_FIELD_LABELS } from './model';
+import { parseFileNames } from './textFormat';
 
 export interface ValidationIssue {
   /** Indeks pytania (od 0) albo null dla ustawień karty. */
@@ -44,6 +46,22 @@ export function validateQuestion(q: Question): string[] {
       if (!(q.maxFiles >= 1)) out.push('Limit plików musi wynosić co najmniej 1.');
       if (!(q.maxSizeMB >= 1 && q.maxSizeMB <= 25)) out.push('Limit rozmiaru: od 1 do 25 MB.');
       break;
+    case 'email': {
+      if (q.criteria.length === 0) out.push('Dodaj co najmniej jedno kryterium oceny.');
+      if (q.files.some((f) => !f.trim())) out.push('Nazwa pliku na pulpicie nie może być pusta.');
+      const known = new Set(q.files.map((f) => f.trim().toLocaleLowerCase('pl')));
+      q.criteria.forEach((c, i) => {
+        const where = `Kryterium ${i + 1} (${EMAIL_FIELD_LABELS[c.field]})`;
+        if (c.values.length === 0) out.push(`${where}: podaj wartość albo (puste).`);
+        else if (c.op !== '=' && c.values.includes('')) out.push(`${where}: (puste) działa tylko z „dokładnie”.`);
+        if (c.field === 'attachments') {
+          for (const name of c.values.flatMap(parseFileNames)) {
+            if (!known.has(name.toLocaleLowerCase('pl'))) out.push(`${where}: pliku „${name}” nie ma na pulpicie.`);
+          }
+        }
+      });
+      break;
+    }
   }
   return out;
 }
@@ -87,6 +105,16 @@ export function convertQuestion(q: Question | null, type: Question['type']): Que
       return { ...base, type };
     case 'file':
       return { ...base, type, maxFiles: 3, maxSizeMB: 10, accept: ['obrazy', 'pdf'] };
+    case 'email':
+      return {
+        ...base,
+        type,
+        files: ['dokument.pdf', 'zdjęcie.jpg'],
+        criteria: [
+          { field: 'to', op: '=', values: [] },
+          { field: 'subject', op: '~', values: [] },
+        ],
+      };
   }
 }
 

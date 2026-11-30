@@ -1,5 +1,6 @@
 import { Fragment } from 'preact';
 import type { AnswerValue, PublicQuestion } from '@shared/model';
+import { EmailCompose } from './EmailCompose';
 import { FileUpload, type UploadContext } from './FileUpload';
 
 interface Props {
@@ -7,14 +8,16 @@ interface Props {
   value: AnswerValue | undefined;
   onChange: (v: AnswerValue) => void;
   upload: UploadContext;
+  /** Przejście do następnego pytania (np. po „Wyślij” w symulowanej poczcie). */
+  onNext?: () => void;
 }
 
-export function QuestionView({ q, value, onChange, upload }: Props) {
+export function QuestionView({ q, value, onChange, upload, onNext }: Props) {
   return (
     <div class="question">
       {q.prompt && <p class="prompt">{q.prompt}</p>}
       {q.points !== 1 && <p class="points">{formatPoints(q.points)}</p>}
-      <Body q={q} value={value} onChange={onChange} upload={upload} />
+      <Body q={q} value={value} onChange={onChange} upload={upload} onNext={onNext} />
     </div>
   );
 }
@@ -27,7 +30,7 @@ export function formatPoints(n: number): string {
   return `${s} punktów`;
 }
 
-function Body({ q, value, onChange, upload }: Props) {
+function Body({ q, value, onChange, upload, onNext }: Props) {
   switch (q.type) {
     case 'single': {
       const choice = value?.type === 'single' ? value.choice : -1;
@@ -200,5 +203,7 @@ function Body({ q, value, onChange, upload }: Props) {
           ctx={upload}
         />
       );
+    case 'email':
+      return <EmailCompose q={q} value={value} onChange={onChange} onSent={onNext} />;
   }
 }

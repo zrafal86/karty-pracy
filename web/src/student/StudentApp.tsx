@@ -177,6 +177,7 @@ export function StudentApp({ api, worksheetId, storageKey }: { api: StudentApi; 
                   <li key={q.id}>
                     <button type="button" class="link" onClick={() => go(i)}>
                       Pytanie {i + 1}: {shorten(q.prompt || 'uzupełnij luki')}
+                      {q.type === 'email' && progress.answers[q.id] ? ' (wiadomość niewysłana)' : ''}
                     </button>
                   </li>
                 ))}
@@ -214,6 +215,7 @@ export function StudentApp({ api, worksheetId, storageKey }: { api: StudentApi; 
           value={progress.answers[q.id]}
           onChange={(v) => setAnswer(q.id, v)}
           upload={{ api, worksheetId, submissionId: progress.submissionId, student }}
+          onNext={() => go(progress.index + 1)}
         />
         <div class="nav">
           <button type="button" class="secondary" disabled={progress.index === 0} onClick={() => go(progress.index - 1)}>

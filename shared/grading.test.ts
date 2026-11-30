@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { describeAnswer, grade, isAnswered, isExpired, normalize, shuffled, toPublic } from './grading';
+import { readFileSync } from 'node:fs';
+import {
+  describeAnswer,
+  describeCorrect,
+  emailChecks,
+  grade,
+  isAnswered,
+  isExpired,
+  normalize,
+  shuffled,
+  splitAddresses,
+  toPublic,
+} from './grading';
 import { EXAMPLE_TEXT, parseWorksheet } from './textFormat';
-import type { Answers } from './model';
+import type { AnswerValue, Answers, EmailQuestion } from './model';
+import { emptyEmailAnswer } from './model';
 
 const ws = { ...parseWorksheet(EXAMPLE_TEXT).worksheet, id: 'abc' };
 
@@ -86,5 +99,82 @@ describe('toPublic', () => {
     expect(json).not.toContain('połowa');
     const ordering = pub.questions[6];
     expect(ordering.type === 'ordering' && ordering.items).not.toEqual(['1/8', '1/4', '1/2']);
+  });
+});
+
+describe('e-mail', () => {
+  const text = readFileSync(new URL('../docs/przyklady/usprawiedliwienie-email.txt', import.meta.url), 'utf8');
+  const parsed = parseWorksheet(text);
+  const mailWs = { ...parsed.worksheet, id: 'mail' };
+  const q = mailWs.questions[0] as EmailQuestion;
+  const good: Extract<AnswerValue, { type: 'email' }> = {
+    type: 'email',
+    to: 'Anna Nowak <Anna.Nowak@szkola.pl>',
+    cc: 'sekretariat@szkola.pl;',
+    bcc: '',
+    subject: 'Usprawiedliwienie nieobecności',
+    body: 'Dzień dobry,\nproszę o usprawiedliwienie.\n\nPozdrawiam\nJan',
+    attachments: ['zwolnienie_lekarskie.pdf'],
+    sent: true,
+  };
+
+  it('przykład parsuje się bez błędów', () => {
+    expect(parsed.errors).toEqual([]);
+    expect(q).toMatchObject({ type: 'email', points: 6, from: 'uczen@szkola.pl' });
+    expect(q.files).toHaveLength(4);
+    expect(q.criteria).toHaveLength(7);
+    expect(q.criteria[2]).toEqual({ field: 'bcc', op: '=', values: [''] });
+  });
+
+  it('komplet punktów za poprawną wiadomość', () => {
+    expect(grade(mailWs, { q1: good }).score).toBe(6);
+  });
+
+  it('punkty częściowe: brak DW, wypełnione UDW, dodatkowy załącznik', () => {
+    const r = grade(mailWs, {
+      q1: { ...good, cc: '', bcc: 'kolega@x.pl', attachments: ['zwolnienie_lekarskie.pdf', 'gra.exe'] },
+    });
+    expect(r.score).toBe(Math.round(600 * (4 / 7)) / 100);
+    const checks = emailChecks(q, { ...good, attachments: [] });
+    expect(checks.filter((c) => !c.ok).map((c) => c.label)).toEqual(['Załączniki dokładnie: zwolnienie_lekarskie.pdf']);
+  });
+
+  it('pusta wiadomość nie dostaje punktów za „(puste)”', () => {
+    expect(grade(mailWs, { q1: emptyEmailAnswer() }).score).toBe(0);
+  });
+
+  it('operatory =, ~ i !~', () => {
+    const base = { type: 'email' as const, id: 'x', prompt: 'p', files: ['a.pdf', 'b.exe'] };
+    const ans = { ...good, to: 'a@x.pl, b@x.pl', body: 'Siema, co tam', attachments: ['a.pdf'] };
+    const ok = (criteria: EmailQuestion['criteria']) => emailChecks({ ...base, criteria }, ans).map((c) => c.ok);
+    expect(ok([{ field: 'to', op: '~', values: ['b@x.pl'] }])).toEqual([true]);
+    expect(ok([{ field: 'to', op: '=', values: ['b@x.pl'] }])).toEqual([false]);
+    expect(ok([{ field: 'to', op: '=', values: ['b@x.pl; A@x.pl'] }])).toEqual([true]);
+    expect(ok([{ field: 'body', op: '!~', values: ['siema', 'nara'] }])).toEqual([false]);
+    expect(ok([{ field: 'attachments', op: '!~', values: ['b.exe'] }])).toEqual([true]);
+    expect(ok([{ field: 'subject', op: '=', values: ['usprawiedliwienie nieobecności.'] }])).toEqual([true]);
+  });
+
+  it('isAnswered wymaga kliknięcia „Wyślij”', () => {
+    expect(isAnswered({ type: 'email' }, { ...good, sent: false })).toBe(false);
+    expect(isAnswered({ type: 'email' }, good)).toBe(true);
+  });
+
+  it('toPublic nie zdradza kryteriów; opisy dla nauczyciela', () => {
+    expect(toPublic(mailWs).questions[0]).toEqual({
+      id: 'q1',
+      type: 'email',
+      prompt: q.prompt,
+      points: 6,
+      from: 'uczen@szkola.pl',
+      files: q.files,
+    });
+    expect(describeCorrect(q)).toContain('UDW: puste');
+    expect(describeAnswer(q, good)).toContain('Temat: Usprawiedliwienie nieobecności');
+    expect(describeAnswer(q, { ...good, sent: false })).toContain('niewysłana');
+  });
+
+  it('splitAddresses', () => {
+    expect(splitAddresses('Anna <A@x.pl>, b@x.pl; mailto:c@x.pl  d@x.pl')).toEqual(['a@x.pl', 'b@x.pl', 'c@x.pl', 'd@x.pl']);
   });
 });

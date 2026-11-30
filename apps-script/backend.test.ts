@@ -199,6 +199,36 @@ describe('uczeń', () => {
     expect(JSON.parse(json.file.content.toString()).answers.q9.files).toEqual([]);
   });
 
+  it('submit e-maila: ocena kryteriów, oczyszczone załączniki, kryteria ✓/✗ w raporcie', () => {
+    const ws = parseWorksheet(
+      '# Poczta\n\n?@ Napisz {2 pkt}\npliki: a.pdf, b.exe\ndo = anna@x.pl\nzałącznik = a.pdf',
+    ).worksheet;
+    const id = save(ws);
+    const r = submit(id, {
+      q1: {
+        type: 'email',
+        to: 'anna@x.pl',
+        cc: '',
+        bcc: '',
+        subject: 'Hej',
+        body: 'Treść',
+        attachments: ['a.pdf', 'spoza-pulpitu.zip', 'a.pdf'],
+        sent: true,
+      },
+    });
+    expect(r.ok, JSON.stringify(r.error)).toBe(true);
+    expect(r.data).toEqual({ score: 2, maxAuto: 2, maxManual: 0 });
+
+    const all = g.drive.walk(g.drive.roots[0]);
+    const json = all.find((x) => x.path.endsWith('odpowiedzi.json'))!;
+    expect(JSON.parse(json.file.content.toString()).answers.q1.attachments).toEqual(['a.pdf']);
+    const pdf = all.find((x) => x.path.endsWith('.pdf'))!;
+    expect(pdf.file.content.toString()).toContain('✓ Do dokładnie: anna@x.pl');
+
+    const row = [...g.spreadsheets.values()][0].sheets[0].rows[1];
+    expect(row[6]).toContain('Temat: Hej');
+  });
+
   it('karta zamknięta ręcznie albo po terminie', () => {
     const id = save(example());
     post({ action: 'close', token, id, closed: true });

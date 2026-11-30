@@ -99,12 +99,49 @@ e-mail: każde
 | `?>` + elementy w poprawnej kolejności | uporządkuj | automatycznie, częściowe punkty |
 | `?~` | pytanie otwarte | ręcznie (w arkuszu) |
 | `?^` | prześlij plik lub zdjęcie | ręcznie |
+| `?@` + kryteria | napisz e-mail (symulowana poczta) | automatycznie według kryteriów, częściowe punkty |
 
 - Pytania oddzielasz pustą linią.
 - Punkty ustawiasz dopiskiem `{2 pkt}` na końcu linii z pytaniem. Domyślnie pytanie ma 1 punkt.
 - Linie zaczynające się od `//` to komentarze, których uczeń nie zobaczy.
 - Ustawienia na górze: `termin` (ostatni dzień, włącznie), `pokaż wynik` (czy uczeń widzi punkty po wysłaniu),
   `e-mail` (`każde`, `dzienne` albo `brak`).
+
+### Zadanie „Napisz e-mail” (`?@`)
+
+Uczeń widzi zwykłe okno nowej wiadomości: Od, Do, DW/UDW, Temat, treść, przycisk **📎 Załącz plik** i **Wyślij**.
+Nic nie jest naprawdę wysyłane ani sprawdzane w trakcie pisania. Uczeń może wpisać cokolwiek, a ocenę wystawia
+serwer według Twoich kryteriów. Po kliknięciu „Wyślij” uczeń przechodzi do następnego pytania i może jeszcze
+wrócić, żeby poprawić wiadomość.
+
+```
+?@ Napisz do wychowawczyni prośbę o usprawiedliwienie nieobecności. Dołącz zwolnienie. {6 pkt}
+od: uczen@szkola.pl
+pliki: zwolnienie_lekarskie.pdf, zdjęcie_z_wakacji.jpg, gra.exe
+do = anna.nowak@szkola.pl
+dw = sekretariat@szkola.pl
+udw = (puste)
+temat ~ usprawiedliwienie | nieobecność
+treść ~ dzień dobry | szanowna pani
+treść ~ pozdrawiam
+załącznik = zwolnienie_lekarskie.pdf
+```
+
+- `od:` to stały adres nadawcy, który uczeń widzi w wiadomości (opcjonalnie).
+- `pliki:` to udawany „pulpit”, z którego uczeń wybiera załączniki. Warto dodać pliki, które nie pasują do zadania.
+- Każda kolejna linia to jedno kryterium: pole (`do`, `dw`, `udw`, `temat`, `treść`, `załącznik`), warunek i wartość.
+  - `=` oznacza dokładną zgodność. Przy adresach i załącznikach liczy się zestaw, kolejność nie ma znaczenia.
+    `(puste)` oznacza, że pole ma zostać puste.
+  - `~` oznacza „zawiera”. Przy adresach i załącznikach wymaga, żeby te pozycje były na liście, ale inne też mogą być.
+  - `!~` oznacza „nie zawiera”, np. `treść !~ siema` albo `załącznik !~ gra.exe`.
+- Warianty oddzielasz znakiem `|` (wystarczy jeden), a kilka adresów lub plików w jednym wariancie przecinkiem.
+- Wielkość liter i kropka na końcu nie mają znaczenia. Polskie znaki mają: jeśli dopuszczasz „dzien dobry”,
+  dopisz to jako wariant.
+- Punkty dzielą się po równo między kryteria. W raporcie PDF przy wiadomości ucznia widać każde kryterium
+  z ✓ albo ✗, więc łatwo poprawić ocenę ręcznie.
+- Pusta wiadomość dostaje 0 punktów, także za kryteria typu `udw = (puste)`.
+
+Pełny przykład: [przyklady/usprawiedliwienie-email.txt](przyklady/usprawiedliwienie-email.txt).
 
 **👁 Podgląd ucznia** otwiera kartę tak, jak zobaczy ją uczeń. W podglądzie nic nie jest zapisywane.
 

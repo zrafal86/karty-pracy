@@ -76,3 +76,52 @@ describe('serializeWorksheet', () => {
     expect(parseWorksheet(serializeWorksheet(first)).worksheet).toEqual(first);
   });
 });
+
+describe('e-mail (?@)', () => {
+  const src = [
+    '# T',
+    '',
+    '?@ Napisz e-mail. {3 pkt}',
+    'Druga linia polecenia.',
+    'od: ja@x.pl',
+    'pliki: a.pdf, b.jpg',
+    'do = anna@x.pl, ola@x.pl | kasia@x.pl',
+    'UDW = (puste)',
+    'temat ~ wycieczka',
+    'tresc !~ siema',
+    'załączniki = a.pdf',
+  ].join('\n');
+
+  it('parsuje ustawienia, kryteria i polecenie', () => {
+    const { worksheet, errors } = parseWorksheet(src);
+    expect(errors).toEqual([]);
+    expect(worksheet.questions[0]).toEqual({
+      id: 'q1',
+      type: 'email',
+      prompt: 'Napisz e-mail.\nDruga linia polecenia.',
+      points: 3,
+      from: 'ja@x.pl',
+      files: ['a.pdf', 'b.jpg'],
+      criteria: [
+        { field: 'to', op: '=', values: ['anna@x.pl, ola@x.pl', 'kasia@x.pl'] },
+        { field: 'bcc', op: '=', values: [''] },
+        { field: 'subject', op: '~', values: ['wycieczka'] },
+        { field: 'body', op: '!~', values: ['siema'] },
+        { field: 'attachments', op: '=', values: ['a.pdf'] },
+      ],
+    });
+  });
+
+  it('round-trip', () => {
+    const first = parseWorksheet(src).worksheet;
+    expect(parseWorksheet(serializeWorksheet(first)).worksheet).toEqual(first);
+  });
+
+  it('zgłasza błędy', () => {
+    const errs = (body: string) => parseWorksheet(`# T\n\n?@ Napisz\n${body}`).errors.map((e) => e.message);
+    expect(errs('pliki: a.pdf')[0]).toMatch(/kryterium/);
+    expect(errs('do =')[0]).toMatch(/Podaj wartość/);
+    expect(errs('temat ~ (puste)')[0]).toMatch(/tylko z „=”/);
+    expect(errs('pliki: a.pdf\nzałącznik = b.pdf')[0]).toMatch(/Pliku „b.pdf”/);
+  });
+});

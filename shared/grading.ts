@@ -1,6 +1,8 @@
 import type {
   AnswerValue,
   Answers,
+  EmailCriterion,
+  EmailQuestion,
   GradeResult,
   PublicQuestion,
   PublicWorksheet,
@@ -8,7 +10,7 @@ import type {
   QuestionResult,
   Worksheet,
 } from './model';
-import { isManual } from './model';
+import { EMAIL_FIELD_LABELS, EMAIL_OP_LABELS, isManual } from './model';
 
 /** Normalizacja tekstu do porównań: wielkość liter, spacje, końcowa interpunkcja. Polskie znaki zostają. */
 export function normalize(s: string): string {
@@ -62,10 +64,106 @@ export function gradeFraction(q: Question, a: AnswerValue | undefined): number {
       const ok = q.items.filter((item, i) => a.items[i] === item).length;
       return ok / q.items.length;
     }
+    case 'email': {
+      if (a.type !== 'email') return 0;
+      const checks = emailChecks(q, a);
+      return checks.length === 0 ? 0 : checks.filter((c) => c.ok).length / checks.length;
+    }
     case 'open':
     case 'file':
       return 0;
   }
+}
+
+// ---------- E-mail ----------
+
+type EmailAnswer = Extract<AnswerValue, { type: 'email' }>;
+
+const LIST_FIELDS = new Set<EmailCriterion['field']>(['to', 'cc', 'bcc', 'attachments']);
+
+/** "Anna Nowak <anna@x.pl>; b@x.pl" -> ["anna@x.pl", "b@x.pl"] */
+export function splitAddresses(s: string): string[] {
+  return s
+    .replace(/[^<>,;]*<([^>]*)>/g, ' $1 ')
+    .split(/[,;\s]+/)
+    .map((x) => x.replace(/^mailto:/i, '').toLocaleLowerCase('pl').trim())
+    .filter(Boolean);
+}
+
+function splitNames(s: string): string[] {
+  return s
+    .split(/[,;]/)
+    .map((x) => normalize(x))
+    .filter(Boolean);
+}
+
+/** Wartość kryterium (wariant) jako zbiór elementów – dla pól listowych. */
+function criterionItems(field: EmailCriterion['field'], variant: string): string[] {
+  return field === 'attachments' ? splitNames(variant) : splitAddresses(variant);
+}
+
+function answerItems(field: EmailCriterion['field'], a: EmailAnswer): string[] {
+  switch (field) {
+    case 'to':
+    case 'cc':
+    case 'bcc':
+      return splitAddresses(a[field]);
+    case 'attachments':
+      return a.attachments.map((x) => normalize(x)).filter(Boolean);
+    default:
+      return [];
+  }
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  const sa = new Set(a);
+  const sb = new Set(b);
+  return sa.size === sb.size && [...sa].every((x) => sb.has(x));
+}
+
+/** Czy wiadomość spełnia kryterium. */
+export function checkEmailCriterion(c: EmailCriterion, a: EmailAnswer): boolean {
+  if (LIST_FIELDS.has(c.field)) {
+    const have = answerItems(c.field, a);
+    const set = new Set(have);
+    const variants = c.values.map((v) => criterionItems(c.field, v));
+    switch (c.op) {
+      case '=':
+        return variants.some((v) => sameSet(v, have));
+      case '~':
+        return variants.some((v) => v.length > 0 && v.every((x) => set.has(x)));
+      case '!~':
+        return variants.every((v) => v.every((x) => !set.has(x)));
+    }
+  }
+  const text = normalize(c.field === 'subject' ? a.subject : a.body);
+  const variants = c.values.map((v) => normalize(v));
+  switch (c.op) {
+    case '=':
+      return variants.some((v) => v === text);
+    case '~':
+      return variants.some((v) => v !== '' && text.includes(v));
+    case '!~':
+      return variants.every((v) => v === '' || !text.includes(v));
+  }
+  return false;
+}
+
+function isEmptyEmail(a: EmailAnswer): boolean {
+  return [a.to, a.cc, a.bcc, a.subject, a.body].every((s) => s.trim() === '') && a.attachments.length === 0;
+}
+
+/** Wynik każdego kryterium – do oceny i do raportu dla nauczyciela. Pusta wiadomość nie spełnia żadnego. */
+export function emailChecks(q: EmailQuestion, a: AnswerValue | undefined): { label: string; ok: boolean }[] {
+  const answer = a && a.type === 'email' && !isEmptyEmail(a) ? a : null;
+  return q.criteria.map((c) => ({ label: describeCriterion(c), ok: answer ? checkEmailCriterion(c, answer) : false }));
+}
+
+export function describeCriterion(c: EmailCriterion): string {
+  const label = EMAIL_FIELD_LABELS[c.field];
+  if (c.op === '=' && c.values.length === 1 && c.values[0] === '') return `${label}: puste`;
+  const values = c.values.map((v) => (v === '' ? '(puste)' : v)).join(' / ');
+  return `${label} ${EMAIL_OP_LABELS[c.op]}: ${values}`;
 }
 
 export function grade(ws: Worksheet, answers: Answers): GradeResult {
@@ -106,6 +204,8 @@ export function isAnswered(q: Pick<PublicQuestion, 'type'>, a: AnswerValue | und
       return a.items.length > 0;
     case 'file':
       return a.files.length > 0;
+    case 'email':
+      return a.sent === true;
   }
 }
 
@@ -145,6 +245,8 @@ export function toPublic(ws: Worksheet & { id: string }, rng: () => number = Mat
         return { ...base, type: 'ordering', items: shuffled(q.items, rng) };
       case 'file':
         return { ...base, type: 'file', maxFiles: q.maxFiles, maxSizeMB: q.maxSizeMB, accept: q.accept.slice() };
+      case 'email':
+        return { ...base, type: 'email', ...(q.from ? { from: q.from } : {}), files: q.files.slice() };
     }
   });
   return { id: ws.id, title: ws.title, description: ws.description, deadline: ws.deadline, questions };
@@ -171,6 +273,17 @@ export function describeAnswer(q: Question, a: AnswerValue | undefined): string 
       return a.items.join(' → ');
     case 'file':
       return a.files.map((f) => f.name).join(', ');
+    case 'email': {
+      const head: string[] = [];
+      if (q.type === 'email' && q.from) head.push(`Od: ${q.from}`);
+      head.push(`Do: ${a.to}`);
+      if (a.cc.trim()) head.push(`DW: ${a.cc}`);
+      if (a.bcc.trim()) head.push(`UDW: ${a.bcc}`);
+      head.push(`Temat: ${a.subject}`);
+      if (a.attachments.length) head.push(`Załączniki: ${a.attachments.join(', ')}`);
+      const note = a.sent ? '' : '\n\n(wiadomość niewysłana)';
+      return `${head.join('\n')}\n\n${a.body}${note}`;
+    }
   }
 }
 
@@ -191,6 +304,8 @@ export function describeCorrect(q: Question): string {
       return q.pairs.map((p) => `${p[0]} → ${p[1]}`).join('; ');
     case 'ordering':
       return q.items.join(' → ');
+    case 'email':
+      return q.criteria.map(describeCriterion).join('; ');
     case 'open':
     case 'file':
       return '(ocena nauczyciela)';

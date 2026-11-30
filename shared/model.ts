@@ -63,6 +63,31 @@ export interface FileQuestion extends QuestionBase {
   accept: FileKind[];
 }
 
+/** Pola symulowanej wiadomości e-mail, które można oceniać. */
+export type EmailField = 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'attachments';
+/** `=` dokładnie, `~` zawiera, `!~` nie zawiera. */
+export type EmailOp = '=' | '~' | '!~';
+
+export interface EmailCriterion {
+  field: EmailField;
+  op: EmailOp;
+  /**
+   * Warianty (wystarczy jeden). W polach adresowych i załącznikach wariant to lista oddzielona przecinkami.
+   * Pusty wariant ('') przy `=` oznacza „pole ma zostać puste”.
+   */
+  values: string[];
+}
+
+export interface EmailQuestion extends QuestionBase {
+  type: 'email';
+  /** Stały adres nadawcy pokazywany uczniowi (opcjonalnie). */
+  from?: string;
+  /** Udawane pliki „na pulpicie”, z których uczeń wybiera załączniki. */
+  files: string[];
+  /** Kryteria oceny – wynik to odsetek spełnionych. */
+  criteria: EmailCriterion[];
+}
+
 export type Question =
   | SingleChoiceQuestion
   | MultiChoiceQuestion
@@ -72,7 +97,8 @@ export type Question =
   | MatchingQuestion
   | OrderingQuestion
   | OpenQuestion
-  | FileQuestion;
+  | FileQuestion
+  | EmailQuestion;
 
 export type QuestionType = Question['type'];
 
@@ -103,7 +129,8 @@ export type PublicQuestion =
       maxFiles: number;
       maxSizeMB: number;
       accept: FileKind[];
-    };
+    }
+  | { id: string; type: 'email'; prompt: string; points: number; from?: string; files: string[] };
 
 export interface PublicWorksheet {
   id: string;
@@ -131,7 +158,19 @@ export type AnswerValue =
   | { type: 'matching'; values: string[] }
   | { type: 'ordering'; items: string[] }
   | { type: 'open'; text: string }
-  | { type: 'file'; files: UploadedFileRef[] };
+  | { type: 'file'; files: UploadedFileRef[] }
+  | {
+      type: 'email';
+      to: string;
+      cc: string;
+      bcc: string;
+      subject: string;
+      body: string;
+      /** Nazwy wybranych plików z „pulpitu”. */
+      attachments: string[];
+      /** Uczeń kliknął „Wyślij”. */
+      sent: boolean;
+    };
 
 export type Answers = Record<string, AnswerValue>;
 
@@ -172,7 +211,27 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   ordering: 'Uporządkuj',
   open: 'Pytanie otwarte',
   file: 'Prześlij plik',
+  email: 'Wyślij e-mail',
 };
+
+export const EMAIL_FIELD_LABELS: Record<EmailField, string> = {
+  to: 'Do',
+  cc: 'DW',
+  bcc: 'UDW',
+  subject: 'Temat',
+  body: 'Treść',
+  attachments: 'Załączniki',
+};
+
+export const EMAIL_OP_LABELS: Record<EmailOp, string> = {
+  '=': 'dokładnie',
+  '~': 'zawiera',
+  '!~': 'nie zawiera',
+};
+
+export function emptyEmailAnswer(): Extract<AnswerValue, { type: 'email' }> {
+  return { type: 'email', to: '', cc: '', bcc: '', subject: '', body: '', attachments: [], sent: false };
+}
 
 export const FILE_KIND_MIME: Record<FileKind, string[]> = {
   obrazy: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'],

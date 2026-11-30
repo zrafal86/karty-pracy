@@ -38,6 +38,23 @@ describe('WorksheetEditor', () => {
     expect(source().value).toMatch(/\n\?\n\+ \n- \n$/);
   });
 
+  it('edytuje kryteria e-maila w trybie wizualnym', async () => {
+    setup(null, '# Poczta\n\n?@ Napisz\npliki: a.pdf\ntemat ~ wycieczka');
+    tab('Wizualnie');
+    const value = (await screen.findByDisplayValue('wycieczka')) as HTMLInputElement;
+    // Separator „|” nie znika w trakcie pisania.
+    fireEvent.input(value, { target: { value: 'wycieczka | ' } });
+    expect(value.value).toBe('wycieczka | ');
+    fireEvent.input(value, { target: { value: 'wycieczka | (puste)' } });
+    await screen.findByText(/\(puste\) działa tylko z „dokładnie”/);
+    fireEvent.input(value, { target: { value: 'wycieczka | wyjazd' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ dodaj kryterium' }));
+    const values = screen.getAllByPlaceholderText('słowo lub fraza');
+    fireEvent.input(values[1], { target: { value: 'pozdrawiam' } });
+    tab('Tekst');
+    expect(source().value).toContain('?@ Napisz\npliki: a.pdf\ntemat ~ wycieczka | wyjazd\ntreść ~ pozdrawiam\n');
+  });
+
   it('zapisuje przez API i pokazuje link dla uczniów', async () => {
     const api = { save: vi.fn().mockResolvedValue({ id: 'abc123def456' }) } as unknown as TeacherApi;
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {

@@ -188,7 +188,7 @@ function apiClose_(id, closed) {
 
 // ---------------- Walidacja ----------------
 
-var QUESTION_TYPES_ = ['single', 'multi', 'truefalse', 'short', 'gaps', 'matching', 'ordering', 'open', 'file'];
+var QUESTION_TYPES_ = ['single', 'multi', 'truefalse', 'short', 'gaps', 'matching', 'ordering', 'open', 'file', 'email'];
 
 function validateWorksheet_(ws) {
   if (!ws || typeof ws !== 'object') throw apiError_('invalid', 'Brak danych karty.');

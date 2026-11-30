@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseWorksheet } from '@shared/textFormat';
 import { createDemoStudentApi, type StudentApi } from '../api';
 import { StudentApp } from './StudentApp';
 
@@ -108,6 +111,43 @@ describe('StudentApp', () => {
     await screen.findByText('Pytanie 2 z 9');
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));
     expect((screen.getByLabelText('3/4') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('symulowana poczta: wypełnienie, załącznik z pulpitu, „Wyślij” i ocena', async () => {
+    const text = readFileSync(resolve(process.cwd(), 'docs/przyklady/usprawiedliwienie-email.txt'), 'utf8');
+    const api = createDemoStudentApi(parseWorksheet(text).worksheet);
+    const submit = vi.spyOn(api, 'submit');
+    render(<StudentApp api={api} worksheetId="demo" storageKey="mail" />);
+    await screen.findByRole('heading', { name: 'E-mail do wychowawczyni' });
+    fireEvent.input(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Jan Kowalski' } });
+    fireEvent.input(screen.getByLabelText('Klasa'), { target: { value: '4b' } });
+    fireEvent.click(screen.getByRole('button', { name: /Zaczynamy/ }));
+    await screen.findByText('Pytanie 1 z 1');
+
+    expect(screen.getByText('uczen@szkola.pl')).toBeTruthy();
+    // Brak walidacji: dowolny tekst w polu „Do”.
+    fireEvent.input(screen.getByLabelText('Do'), { target: { value: 'anna.nowak@szkola.pl' } });
+    fireEvent.click(screen.getByRole('button', { name: 'DW/UDW' }));
+    fireEvent.input(screen.getByLabelText('DW'), { target: { value: 'sekretariat@szkola.pl' } });
+    fireEvent.input(screen.getByLabelText('Temat'), { target: { value: 'Usprawiedliwienie' } });
+    fireEvent.input(screen.getByLabelText('Treść wiadomości'), { target: { value: 'Dzień dobry,\n…\nPozdrawiam' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Załącz plik/ }));
+    fireEvent.click(screen.getByRole('button', { name: /gra\.exe/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Załącz plik/ }));
+    fireEvent.click(screen.getByRole('button', { name: /zwolnienie_lekarskie\.pdf/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń załącznik gra.exe' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Wyślij ➤/ }));
+    await screen.findByText(/Odpowiedziałeś\(-aś\) na wszystkie pytania/);
+    fireEvent.click(screen.getByRole('button', { name: 'Wyślij do nauczyciela' }));
+    await screen.findByRole('heading', { name: 'Wysłane!' });
+    expect(document.querySelector('.score strong')?.textContent).toBe('6');
+    expect(submit.mock.calls[0][0].answers.q1).toMatchObject({
+      type: 'email',
+      attachments: ['zwolnienie_lekarskie.pdf'],
+      sent: true,
+    });
   });
 
   it('pokazuje komunikat, gdy karta jest zamknięta', async () => {

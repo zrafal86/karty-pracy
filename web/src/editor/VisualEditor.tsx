@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
-import type { EmailMode, FileKind, Question, QuestionType, Worksheet } from '@shared/model';
-import { QUESTION_TYPE_LABELS } from '@shared/model';
+import type { EmailField, EmailMode, EmailOp, FileKind, Question, QuestionType, Worksheet } from '@shared/model';
+import { EMAIL_FIELD_LABELS, EMAIL_OP_LABELS, QUESTION_TYPE_LABELS } from '@shared/model';
+import { formatEmailValues, parseEmailValues, parseFileNames } from '@shared/textFormat';
 import { convertQuestion, gapsToSource, renumber, sourceToGaps, validateQuestion } from '@shared/validate';
 
 const TYPES = Object.keys(QUESTION_TYPE_LABELS) as QuestionType[];
@@ -143,7 +144,9 @@ function QuestionCard({ q, index, count, onChange, onMove, onDelete, onDuplicate
       ) : (
         <textarea
           rows={2}
-          placeholder={q.type === 'truefalse' ? 'Zdanie do oceny' : 'Treść pytania'}
+          placeholder={
+            q.type === 'truefalse' ? 'Zdanie do oceny' : q.type === 'email' ? 'Polecenie, np. Napisz do wychowawczyni…' : 'Treść pytania'
+          }
           value={q.prompt}
           onInput={(e) => onChange({ ...q, prompt: e.currentTarget.value })}
         />
@@ -368,7 +371,121 @@ function QuestionBody({ q, onChange }: { q: Question; onChange: (q: Question) =>
         </div>
       );
     }
+    case 'email':
+      return <EmailBody q={q} onChange={onChange} />;
   }
+}
+
+const EMAIL_FIELDS = Object.keys(EMAIL_FIELD_LABELS) as EmailField[];
+const EMAIL_OPS = Object.keys(EMAIL_OP_LABELS) as EmailOp[];
+
+function EmailBody({ q, onChange }: { q: Extract<Question, { type: 'email' }>; onChange: (q: Question) => void }) {
+  const setCriterion = (i: number, patch: Partial<(typeof q.criteria)[number]>) =>
+    onChange({ ...q, criteria: q.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  return (
+    <div>
+      <div class="settings-grid">
+        <label>
+          Adres nadawcy „Od” (opcjonalnie)
+          <input
+            type="text"
+            placeholder="np. uczen@szkola.pl"
+            value={q.from ?? ''}
+            onInput={(e) => {
+              const { from: _old, ...rest } = q;
+              const v = e.currentTarget.value;
+              onChange(v ? { ...rest, from: v } : rest);
+            }}
+          />
+        </label>
+        <label>
+          Pliki na pulpicie ucznia (oddziel przecinkami)
+          <ParsedInput
+            value={q.files}
+            format={(f) => f.join(', ')}
+            parse={parseFileNames}
+            placeholder="zwolnienie.pdf, wakacje.jpg"
+            onChange={(files) => onChange({ ...q, files })}
+          />
+        </label>
+      </div>
+      <p class="hint">
+        Kryteria oceny – punkty dzielą się po równo. Warianty oddziel znakiem |, adresy i pliki przecinkiem.
+        „(puste)” z „dokładnie” = pole ma zostać puste. Wielkość liter nie ma znaczenia.
+      </p>
+      {q.criteria.map((c, i) => (
+        <div class="opt" key={i}>
+          <select aria-label="Pole" value={c.field} onChange={(e) => setCriterion(i, { field: e.currentTarget.value as EmailField })}>
+            {EMAIL_FIELDS.map((f) => (
+              <option value={f} key={f}>
+                {EMAIL_FIELD_LABELS[f]}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Warunek" value={c.op} onChange={(e) => setCriterion(i, { op: e.currentTarget.value as EmailOp })}>
+            {EMAIL_OPS.map((o) => (
+              <option value={o} key={o}>
+                {EMAIL_OP_LABELS[o]}
+              </option>
+            ))}
+          </select>
+          <ParsedInput
+            value={c.values}
+            format={formatEmailValues}
+            parse={parseEmailValues}
+            placeholder={c.field === 'attachments' ? 'nazwa pliku' : c.field === 'body' || c.field === 'subject' ? 'słowo lub fraza' : 'adres'}
+            onChange={(values) => setCriterion(i, { values })}
+          />
+          <button
+            type="button"
+            class="icon-btn danger"
+            title="Usuń kryterium"
+            onClick={() => onChange({ ...q, criteria: q.criteria.filter((_, j) => j !== i) })}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        class="link small"
+        onClick={() => onChange({ ...q, criteria: [...q.criteria, { field: 'body', op: '~', values: [] }] })}
+      >
+        + dodaj kryterium
+      </button>
+    </div>
+  );
+}
+
+/** Pole tekstowe nad wartością modelu – trzyma lokalny tekst, żeby separatory nie znikały w trakcie pisania. */
+function ParsedInput<T>({
+  value,
+  format,
+  parse,
+  onChange,
+  placeholder,
+}: {
+  value: T;
+  format: (v: T) => string;
+  parse: (s: string) => T;
+  onChange: (v: T) => void;
+  placeholder?: string;
+}) {
+  const canonical = format(value);
+  const [text, setText] = useState(canonical);
+  const shown = format(parse(text)) === canonical ? text : canonical;
+  return (
+    <input
+      type="text"
+      placeholder={placeholder}
+      value={shown}
+      onInput={(e) => {
+        const v = e.currentTarget.value;
+        setText(v);
+        onChange(parse(v));
+      }}
+    />
+  );
 }
 
 function GapsSource({ q, onChange }: { q: Extract<Question, { type: 'gaps' }>; onChange: (q: Question) => void }) {

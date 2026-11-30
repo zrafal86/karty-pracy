@@ -36,7 +36,7 @@ npm run build      # dist/ (strona) + web/public/apps-script.js (backend w jedny
 
 | Ścieżka | Zawartość |
 |---|---|
-| `shared/model.ts` | typy: karta, pytania (9 typów), odpowiedzi, wynik |
+| `shared/model.ts` | typy: karta, pytania (10 typów, w tym symulowany e-mail), odpowiedzi, wynik |
 | `shared/textFormat.ts` | parser i serializer formatu tekstowego (dwukierunkowe, błędy z numerami linii) |
 | `shared/grading.ts` | ocenianie z punktami częściowymi, `toPublic` (karta bez odpowiedzi) |
 | `shared/validate.ts` | walidacja i konwersje dla edytora wizualnego |

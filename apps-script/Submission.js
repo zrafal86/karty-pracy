@@ -189,6 +189,21 @@ function sanitizeAnswers_(ws, answers) {
           }),
         };
         break;
+      case 'email':
+        // Załączniki tylko z „pulpitu” zdefiniowanego przez nauczyciela.
+        out[q.id] = {
+          type: 'email',
+          to: str_(a.to, 1000),
+          cc: str_(a.cc, 1000),
+          bcc: str_(a.bcc, 1000),
+          subject: str_(a.subject, 500),
+          body: str_(a.body, 10000),
+          attachments: arr(a.attachments).filter(function (f, i, all) {
+            return typeof f === 'string' && (q.files || []).indexOf(f) >= 0 && all.indexOf(f) === i;
+          }),
+          sent: a.sent === true,
+        };
+        break;
     }
   });
   return out;
@@ -293,7 +308,7 @@ function reportHtml_(rec, student, answers, result, files, submittedAt) {
         '</div><div class="a"><b>Odpowiedź:</b> ' +
         answer +
         '</div>' +
-        (r.score === null ? '' : '<div class="c"><b>Poprawnie:</b> ' + escapeHtml_(Shared.describeCorrect(q)) + '</div>') +
+        (r.score === null ? '' : correctHtml_(q, answers[q.id])) +
         '</td><td class="p" style="color:' +
         color +
         '">' +
@@ -333,6 +348,21 @@ function reportHtml_(rec, student, answers, result, files, submittedAt) {
     rows +
     '</table></body></html>'
   );
+}
+
+function correctHtml_(q, answer) {
+  if (q.type === 'email') {
+    return (
+      '<div class="c"><b>Kryteria:</b>' +
+      Shared.emailChecks(q, answer)
+        .map(function (c) {
+          return '<br>' + (c.ok ? '✓ ' : '✗ ') + escapeHtml_(c.label);
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+  return '<div class="c"><b>Poprawnie:</b> ' + escapeHtml_(Shared.describeCorrect(q)) + '</div>';
 }
 
 function fmt_(n) {
