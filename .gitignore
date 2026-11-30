@@ -1,0 +1,6 @@
+node_modules/
+dist/
+apps-script/Shared.js
+.clasp.json
+.DS_Store
+web/public/apps-script.js

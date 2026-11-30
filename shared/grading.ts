@@ -1,0 +1,207 @@
+import type {
+  AnswerValue,
+  Answers,
+  GradeResult,
+  PublicQuestion,
+  PublicWorksheet,
+  Question,
+  QuestionResult,
+  Worksheet,
+} from './model';
+import { isManual } from './model';
+
+/** Normalizacja tekstu do porównań: wielkość liter, spacje, końcowa interpunkcja. Polskie znaki zostają. */
+export function normalize(s: string): string {
+  return s
+    .normalize('NFC')
+    .toLocaleLowerCase('pl')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.!?;:,]+$/, '')
+    .trim();
+}
+
+function matchesAny(value: string, accepted: string[]): boolean {
+  const v = normalize(value);
+  return v !== '' && accepted.some((a) => normalize(a) === v);
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Ułamek poprawności 0..1 dla pytania ocenianego automatycznie. */
+export function gradeFraction(q: Question, a: AnswerValue | undefined): number {
+  if (!a || a.type !== q.type) return 0;
+  switch (q.type) {
+    case 'single':
+      return a.type === 'single' && a.choice === q.correct ? 1 : 0;
+    case 'truefalse':
+      return a.type === 'truefalse' && a.value === q.correct ? 1 : 0;
+    case 'short':
+      return a.type === 'short' && matchesAny(a.text, q.accepted) ? 1 : 0;
+    case 'multi': {
+      if (a.type !== 'multi') return 0;
+      const chosen = new Set(a.choices);
+      const correct = new Set(q.correct);
+      let hits = 0;
+      let wrong = 0;
+      for (const c of chosen) (correct.has(c) ? hits++ : wrong++);
+      return Math.max(0, (hits - wrong) / Math.max(1, correct.size));
+    }
+    case 'gaps': {
+      if (a.type !== 'gaps' || q.gaps.length === 0) return 0;
+      const ok = q.gaps.filter((acc, i) => matchesAny(a.values[i] ?? '', acc)).length;
+      return ok / q.gaps.length;
+    }
+    case 'matching': {
+      if (a.type !== 'matching' || q.pairs.length === 0) return 0;
+      const ok = q.pairs.filter(([, right], i) => a.values[i] === right).length;
+      return ok / q.pairs.length;
+    }
+    case 'ordering': {
+      if (a.type !== 'ordering' || q.items.length === 0) return 0;
+      const ok = q.items.filter((item, i) => a.items[i] === item).length;
+      return ok / q.items.length;
+    }
+    case 'open':
+    case 'file':
+      return 0;
+  }
+}
+
+export function grade(ws: Worksheet, answers: Answers): GradeResult {
+  let score = 0;
+  let maxAuto = 0;
+  let maxManual = 0;
+  const questions: QuestionResult[] = ws.questions.map((q) => {
+    const max = q.points ?? 1;
+    if (isManual(q)) {
+      maxManual += max;
+      return { id: q.id, score: null, max };
+    }
+    maxAuto += max;
+    const s = round2(gradeFraction(q, answers[q.id]) * max);
+    score += s;
+    return { id: q.id, score: s, max };
+  });
+  return { score: round2(score), maxAuto, maxManual, questions };
+}
+
+/** Czy uczeń udzielił (niepustej) odpowiedzi na pytanie. */
+export function isAnswered(q: Pick<PublicQuestion, 'type'>, a: AnswerValue | undefined): boolean {
+  if (!a || a.type !== q.type) return false;
+  switch (a.type) {
+    case 'single':
+      return a.choice >= 0;
+    case 'multi':
+      return a.choices.length > 0;
+    case 'truefalse':
+      return typeof a.value === 'boolean';
+    case 'short':
+    case 'open':
+      return a.text.trim() !== '';
+    case 'gaps':
+    case 'matching':
+      return a.values.length > 0 && a.values.every((v) => v.trim() !== '');
+    case 'ordering':
+      return a.items.length > 0;
+    case 'file':
+      return a.files.length > 0;
+  }
+}
+
+/** Fisher–Yates; jeśli wynik równa się wejściu (i jest >1 element), przesuwa o 1. */
+export function shuffled<T>(items: T[], rng: () => number = Math.random): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  if (out.length > 1 && out.every((x, i) => x === items[i])) out.push(out.shift() as T);
+  return out;
+}
+
+/** Wersja karty dla ucznia – bez poprawnych odpowiedzi. */
+export function toPublic(ws: Worksheet & { id: string }, rng: () => number = Math.random): PublicWorksheet {
+  const questions = ws.questions.map((q): PublicQuestion => {
+    const base = { id: q.id, prompt: q.prompt, points: q.points ?? 1 };
+    switch (q.type) {
+      case 'single':
+      case 'multi':
+        return { ...base, type: q.type, options: q.options.slice() };
+      case 'truefalse':
+      case 'short':
+      case 'open':
+        return { ...base, type: q.type };
+      case 'gaps':
+        return { ...base, type: 'gaps', parts: q.parts.slice() };
+      case 'matching':
+        return {
+          ...base,
+          type: 'matching',
+          left: q.pairs.map((p) => p[0]),
+          right: shuffled(q.pairs.map((p) => p[1]), rng),
+        };
+      case 'ordering':
+        return { ...base, type: 'ordering', items: shuffled(q.items, rng) };
+      case 'file':
+        return { ...base, type: 'file', maxFiles: q.maxFiles, maxSizeMB: q.maxSizeMB, accept: q.accept.slice() };
+    }
+  });
+  return { id: ws.id, title: ws.title, description: ws.description, deadline: ws.deadline, questions };
+}
+
+/** Czytelna odpowiedź ucznia (do PDF / e-maila / arkusza). */
+export function describeAnswer(q: Question, a: AnswerValue | undefined): string {
+  if (!a || a.type !== q.type) return '— brak odpowiedzi —';
+  switch (a.type) {
+    case 'single':
+      return q.type === 'single' ? (q.options[a.choice] ?? '?') : '?';
+    case 'multi':
+      return q.type === 'multi' ? a.choices.map((c) => q.options[c] ?? '?').join('; ') : '?';
+    case 'truefalse':
+      return a.value ? 'Prawda' : 'Fałsz';
+    case 'short':
+    case 'open':
+      return a.text;
+    case 'gaps':
+      return a.values.map((v, i) => `(${i + 1}) ${v}`).join('  ');
+    case 'matching':
+      return q.type === 'matching' ? q.pairs.map((p, i) => `${p[0]} → ${a.values[i] ?? '?'}`).join('; ') : '?';
+    case 'ordering':
+      return a.items.join(' → ');
+    case 'file':
+      return a.files.map((f) => f.name).join(', ');
+  }
+}
+
+/** Czytelna poprawna odpowiedź (dla nauczyciela). */
+export function describeCorrect(q: Question): string {
+  switch (q.type) {
+    case 'single':
+      return q.options[q.correct] ?? '?';
+    case 'multi':
+      return q.correct.map((c) => q.options[c]).join('; ');
+    case 'truefalse':
+      return q.correct ? 'Prawda' : 'Fałsz';
+    case 'short':
+      return q.accepted.join(' / ');
+    case 'gaps':
+      return q.gaps.map((g, i) => `(${i + 1}) ${g.join(' / ')}`).join('  ');
+    case 'matching':
+      return q.pairs.map((p) => `${p[0]} → ${p[1]}`).join('; ');
+    case 'ordering':
+      return q.items.join(' → ');
+    case 'open':
+    case 'file':
+      return '(ocena nauczyciela)';
+  }
+}
+
+/** Czy termin karty minął (deadline włącznie, w strefie lokalnej). */
+export function isExpired(deadline: string | undefined, now: Date = new Date()): boolean {
+  if (!deadline) return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(deadline);
+  if (!m) return false;
+  const end = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999);
+  return now.getTime() > end.getTime();
+}

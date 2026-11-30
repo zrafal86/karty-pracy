@@ -1,0 +1,28 @@
+{
+  "name": "karty-pracy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build-gas.mjs && vite",
+    "build": "tsc --noEmit && node scripts/build-gas.mjs && vite build",
+    "build:gas": "node scripts/build-gas.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@testing-library/preact": "^3.2.6",
+    "@types/qrcode": "^1.5.6",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "preact": "^11.2.0",
+    "qrcode": "^1.5.4"
+  }
+}

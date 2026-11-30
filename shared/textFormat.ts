@@ -1,0 +1,417 @@
+// Prosty format tekstowy kart pracy.
+//
+// # Tytuł karty
+// opis: krótki opis dla ucznia
+// termin: 2026-12-15
+// pokaż wynik: tak | nie
+// e-mail: każde | dzienne | brak
+//
+// ? Pytanie (jednokrotny wybór; gdy kilka "+", to wielokrotny)   {2 pkt}
+// + poprawna
+// - błędna
+// ?? Pytanie wielokrotnego wyboru
+// ? Pytanie z krótką odpowiedzią
+// = wariant 1 | wariant 2
+// ?P Zdanie do oceny = prawda
+// ?_ Tekst z [luką|wariantem] do uzupełnienia
+// ?= Dopasuj:            (dalej linie "lewa = prawa")
+// ?> Uporządkuj:         (dalej elementy w poprawnej kolejności)
+// ?~ Pytanie otwarte
+// ?^ Prześlij plik (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
+//
+// Pytania oddziela pusta linia lub kolejny nagłówek "?". Linie "//" to komentarze.
+
+import type { EmailMode, FileKind, Question, Worksheet } from './model';
+
+export interface ParseError {
+  line: number;
+  message: string;
+}
+
+export interface ParseResult {
+  worksheet: Worksheet;
+  errors: ParseError[];
+}
+
+const MARKERS: Record<string, Question['type'] | 'auto'> = {
+  '?': 'auto',
+  '??': 'multi',
+  '?P': 'truefalse',
+  '?PF': 'truefalse',
+  '?_': 'gaps',
+  '?=': 'matching',
+  '?>': 'ordering',
+  '?~': 'open',
+  '?^': 'file',
+};
+
+const HEADER_RE = /^(\?PF|\?P|\?\?|\?_|\?=|\?>|\?~|\?\^|\?)(?:\s+|$)(.*)$/i;
+const POINTS_RE = /\s*\{\s*(\d+(?:[.,]\d+)?)\s*(?:pkt|p|punkt\w*)?\s*\}\s*$/i;
+const TF_INLINE_RE = /\s+=\s*(prawda|fałsz|falsz|tak|nie|p|f|true|false)\s*$/i;
+const FILE_OPTS_RE = /\s*\(([^()]*(?:pliki|typy|rozmiar)\s*:[^()]*)\)\s*$/i;
+const GAP_RE = /\[([^\]]*)\]/g;
+
+const TRUE_WORDS = ['prawda', 'tak', 'p', 'true', '1'];
+const FALSE_WORDS = ['fałsz', 'falsz', 'nie', 'f', 'false', '0'];
+
+function parseBool(s: string): boolean | undefined {
+  const v = s.trim().toLocaleLowerCase('pl');
+  if (TRUE_WORDS.includes(v)) return true;
+  if (FALSE_WORDS.includes(v)) return false;
+  return undefined;
+}
+
+function splitVariants(s: string): string[] {
+  return s
+    .split('|')
+    .map((x) => x.trim())
+    .filter((x) => x !== '');
+}
+
+const FILE_KIND_ALIASES: Record<string, FileKind> = {
+  obrazy: 'obrazy',
+  obraz: 'obrazy',
+  zdjęcia: 'obrazy',
+  zdjecia: 'obrazy',
+  zdjęcie: 'obrazy',
+  pdf: 'pdf',
+  dokumenty: 'dokumenty',
+  dokument: 'dokumenty',
+  word: 'dokumenty',
+  docx: 'dokumenty',
+};
+
+interface Block {
+  marker: string;
+  header: string;
+  headerLine: number;
+  body: { text: string; line: number }[];
+}
+
+export function parseWorksheet(text: string): ParseResult {
+  const errors: ParseError[] = [];
+  const ws: Worksheet = { title: '', showScore: true, email: 'kazde', questions: [] };
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+
+  const blocks: Block[] = [];
+  let current: Block | null = null;
+  let seenQuestion = false;
+
+  lines.forEach((raw, idx) => {
+    const lineNo = idx + 1;
+    const line = raw.trim();
+    if (line.startsWith('//')) return;
+    if (line === '') {
+      current = null;
+      return;
+    }
+    const h = HEADER_RE.exec(line);
+    if (h) {
+      seenQuestion = true;
+      current = { marker: h[1].toUpperCase(), header: h[2].trim(), headerLine: lineNo, body: [] };
+      blocks.push(current);
+      return;
+    }
+    if (current) {
+      (current as Block).body.push({ text: line, line: lineNo });
+      return;
+    }
+    if (!seenQuestion) {
+      if (line.startsWith('#')) {
+        ws.title = line.replace(/^#+\s*/, '').trim();
+        return;
+      }
+      const meta = /^([^:]+):\s*(.*)$/.exec(line);
+      if (meta) {
+        applyMeta(ws, meta[1].trim().toLocaleLowerCase('pl'), meta[2].trim(), lineNo, errors);
+        return;
+      }
+    }
+    errors.push({ line: lineNo, message: 'Nie wiem, do czego należy ta linia. Pytanie zaczyna się od „?”.' });
+  });
+
+  if (!ws.title) errors.push({ line: 1, message: 'Brak tytułu – pierwsza linia powinna wyglądać tak: # Tytuł karty' });
+
+  blocks.forEach((b, i) => {
+    const q = parseBlock(b, `q${i + 1}`, errors);
+    if (q) ws.questions.push(q);
+  });
+
+  if (ws.questions.length === 0 && errors.length === 0) {
+    errors.push({ line: lines.length, message: 'Karta nie ma żadnych pytań.' });
+  }
+
+  return { worksheet: ws, errors };
+}
+
+function applyMeta(ws: Worksheet, key: string, value: string, line: number, errors: ParseError[]) {
+  switch (key) {
+    case 'opis':
+      ws.description = value;
+      return;
+    case 'termin':
+      if (value === '') {
+        delete ws.deadline;
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        ws.deadline = value;
+      } else {
+        errors.push({ line, message: 'Termin podaj w formacie RRRR-MM-DD, np. 2026-12-15.' });
+      }
+      return;
+    case 'pokaż wynik':
+    case 'pokaz wynik': {
+      const b = parseBool(value);
+      if (b === undefined) errors.push({ line, message: '„pokaż wynik” może mieć wartość tak albo nie.' });
+      else ws.showScore = b;
+      return;
+    }
+    case 'e-mail':
+    case 'email': {
+      const v = value.toLocaleLowerCase('pl');
+      const map: Record<string, EmailMode> = { każde: 'kazde', kazde: 'kazde', dzienne: 'dzienne', brak: 'brak', nie: 'brak' };
+      if (map[v]) ws.email = map[v];
+      else errors.push({ line, message: '„e-mail” może mieć wartość: każde, dzienne albo brak.' });
+      return;
+    }
+    default:
+      errors.push({ line, message: `Nieznane ustawienie „${key}”. Dostępne: opis, termin, pokaż wynik, e-mail.` });
+  }
+}
+
+function parseBlock(b: Block, id: string, errors: ParseError[]): Question | null {
+  const err = (message: string, line = b.headerLine) => {
+    errors.push({ line, message });
+    return null;
+  };
+
+  let header = b.header;
+  let points: number | undefined;
+  const pm = POINTS_RE.exec(header);
+  if (pm) {
+    points = Number(pm[1].replace(',', '.'));
+    header = header.slice(0, pm.index).trim();
+  }
+  const withPoints = <T extends Question>(q: T): T => (points !== undefined && points !== 1 ? { ...q, points } : q);
+
+  let kind = MARKERS[b.marker];
+  const prefixed = (prefix: string) => b.body.filter((l) => l.text.startsWith(prefix));
+  const plainBody = (exclude: RegExp) => b.body.filter((l) => !exclude.test(l.text)).map((l) => l.text);
+  const joinPrompt = (extra: string[]) => [header, ...extra].filter((s) => s !== '').join('\n');
+
+  if (kind === 'auto' || kind === 'multi') {
+    const optionLines = b.body.filter((l) => /^[+-](\s|$)/.test(l.text));
+    const answerLines = prefixed('=');
+    if (kind === 'auto' && optionLines.length === 0) {
+      if (answerLines.length === 0) {
+        return err('Dodaj odpowiedzi: linie „+ poprawna” i „- błędna” albo „= odpowiedź” dla krótkiej odpowiedzi.');
+      }
+      const accepted = answerLines.flatMap((l) => splitVariants(l.text.slice(1)));
+      if (accepted.length === 0) return err('Pusta odpowiedź po „=”.', answerLines[0].line);
+      const prompt = joinPrompt(plainBody(/^=/));
+      if (!prompt) return err('Brak treści pytania.');
+      return withPoints({ id, type: 'short', prompt, accepted });
+    }
+    const options = optionLines.map((l) => l.text.slice(1).trim());
+    const correct = optionLines.map((l, i) => (l.text.startsWith('+') ? i : -1)).filter((i) => i >= 0);
+    const prompt = joinPrompt(plainBody(/^([+-](\s|$)|=)/));
+    if (!prompt) return err('Brak treści pytania.');
+    if (options.length < 2) return err('Pytanie wyboru potrzebuje co najmniej dwóch odpowiedzi (+ / -).');
+    if (options.some((o) => o === '')) return err('Jedna z odpowiedzi jest pusta.');
+    if (correct.length === 0) return err('Zaznacz poprawną odpowiedź znakiem „+”.');
+    if (kind === 'auto' && correct.length === 1) {
+      return withPoints({ id, type: 'single', prompt, options, correct: correct[0] });
+    }
+    return withPoints({ id, type: 'multi', prompt, options, correct });
+  }
+
+  switch (kind) {
+    case 'truefalse': {
+      let value: boolean | undefined;
+      let prompt = header;
+      const inline = TF_INLINE_RE.exec(prompt);
+      if (inline) {
+        value = parseBool(inline[1]);
+        prompt = prompt.slice(0, inline.index).trim();
+      }
+      for (const l of prefixed('=')) value = parseBool(l.text.slice(1));
+      prompt = [prompt, ...plainBody(/^=/)].filter((s) => s !== '').join('\n');
+      if (!prompt) return err('Brak treści zdania.');
+      if (value === undefined) return err('Dopisz na końcu „= prawda” albo „= fałsz”.');
+      return withPoints({ id, type: 'truefalse', prompt, correct: value });
+    }
+    case 'gaps': {
+      const hasBody = b.body.length > 0;
+      const source = hasBody ? b.body.map((l) => l.text).join('\n') : header;
+      const prompt = hasBody ? header : '';
+      const parts: string[] = [];
+      const gaps: string[][] = [];
+      let last = 0;
+      for (const m of source.matchAll(GAP_RE)) {
+        parts.push(source.slice(last, m.index));
+        const variants = splitVariants(m[1]);
+        if (variants.length === 0) return err('Luka [ ] nie może być pusta – wpisz w nawias poprawną odpowiedź.');
+        gaps.push(variants);
+        last = (m.index ?? 0) + m[0].length;
+      }
+      parts.push(source.slice(last));
+      if (gaps.length === 0) return err('Zaznacz luki nawiasami kwadratowymi, np. „Stolicą Polski jest [Warszawa].”');
+      return withPoints({ id, type: 'gaps', prompt, parts, gaps });
+    }
+    case 'matching': {
+      const pairs: [string, string][] = [];
+      for (const l of b.body) {
+        const i = l.text.indexOf('=');
+        if (i < 0) return err('Para musi mieć postać „lewa = prawa”.', l.line);
+        const left = l.text.slice(0, i).trim();
+        const right = l.text.slice(i + 1).trim();
+        if (!left || !right) return err('Obie strony pary muszą być wypełnione.', l.line);
+        pairs.push([left, right]);
+      }
+      if (pairs.length < 2) return err('Dopasowywanie potrzebuje co najmniej dwóch par w kolejnych liniach („lewa = prawa”).');
+      if (new Set(pairs.map((p) => p[1])).size !== pairs.length) {
+        return err('Prawe strony par muszą być różne.');
+      }
+      return withPoints({ id, type: 'matching', prompt: header, pairs });
+    }
+    case 'ordering': {
+      const items = b.body.map((l) => l.text.replace(/^(-|\d+[.)])\s+/, '').trim()).filter((s) => s !== '');
+      if (items.length < 2) return err('Porządkowanie potrzebuje co najmniej dwóch elementów w kolejnych liniach.');
+      if (new Set(items).size !== items.length) return err('Elementy do uporządkowania muszą być różne.');
+      return withPoints({ id, type: 'ordering', prompt: header, items });
+    }
+    case 'open': {
+      const prompt = joinPrompt(b.body.map((l) => l.text));
+      if (!prompt) return err('Brak treści pytania.');
+      return withPoints({ id, type: 'open', prompt });
+    }
+    case 'file': {
+      let maxFiles = 5;
+      let maxSizeMB = 10;
+      let accept: FileKind[] = ['obrazy', 'pdf'];
+      let prompt = header;
+      const fm = FILE_OPTS_RE.exec(prompt);
+      if (fm) {
+        prompt = prompt.slice(0, fm.index).trim();
+        const opts = fm[1];
+        const n = /pliki\s*:\s*(\d+)/i.exec(opts);
+        if (n) maxFiles = Math.max(1, Math.min(20, Number(n[1])));
+        const s = /rozmiar\s*:\s*(\d+)/i.exec(opts);
+        if (s) maxSizeMB = Math.max(1, Math.min(25, Number(s[1])));
+        const t = /typy\s*:\s*(.+?)(?=,\s*[\p{L}]+\s*:|$)/iu.exec(opts);
+        if (t) {
+          const kinds = new Set<FileKind>();
+          for (const w of t[1].split(/[,\s]+/).filter(Boolean)) {
+            const k = FILE_KIND_ALIASES[w.toLocaleLowerCase('pl')];
+            if (!k) return err(`Nieznany typ pliku „${w}”. Dostępne: obrazy, pdf, dokumenty.`);
+            kinds.add(k);
+          }
+          accept = [...kinds];
+        }
+      }
+      prompt = [prompt, ...b.body.map((l) => l.text)].filter((x) => x !== '').join('\n');
+      if (!prompt) return err('Brak treści polecenia.');
+      return withPoints({ id, type: 'file', prompt, maxFiles, maxSizeMB, accept });
+    }
+  }
+  return err('Nieznany typ pytania.');
+}
+
+// ---------- Serializacja ----------
+
+function pointsSuffix(q: Question): string {
+  return q.points !== undefined && q.points !== 1 ? ` {${String(q.points).replace('.', ',')} pkt}` : '';
+}
+
+function headerWithPrompt(marker: string, q: Question, prompt = q.prompt, suffix = ''): string[] {
+  const [first, ...rest] = prompt.split('\n');
+  return [`${marker} ${first}${suffix}${pointsSuffix(q)}`.trimEnd(), ...rest];
+}
+
+export function serializeWorksheet(ws: Worksheet): string {
+  const out: string[] = [`# ${ws.title}`];
+  if (ws.description) out.push(`opis: ${ws.description}`);
+  if (ws.deadline) out.push(`termin: ${ws.deadline}`);
+  out.push(`pokaż wynik: ${ws.showScore ? 'tak' : 'nie'}`);
+  out.push(`e-mail: ${{ kazde: 'każde', dzienne: 'dzienne', brak: 'brak' }[ws.email]}`);
+
+  for (const q of ws.questions) {
+    out.push('');
+    switch (q.type) {
+      case 'single':
+      case 'multi': {
+        const correct = new Set(q.type === 'single' ? [q.correct] : q.correct);
+        const marker = q.type === 'multi' && correct.size === 1 ? '??' : '?';
+        out.push(...headerWithPrompt(marker, q));
+        q.options.forEach((o, i) => out.push(`${correct.has(i) ? '+' : '-'} ${o}`));
+        break;
+      }
+      case 'short':
+        out.push(...headerWithPrompt('?', q), `= ${q.accepted.join(' | ')}`);
+        break;
+      case 'truefalse':
+        out.push(...headerWithPrompt('?P', q), `= ${q.correct ? 'prawda' : 'fałsz'}`);
+        break;
+      case 'gaps': {
+        let text = q.parts[0] ?? '';
+        q.gaps.forEach((g, i) => (text += `[${g.join('|')}]${q.parts[i + 1] ?? ''}`));
+        if (q.prompt) out.push(...headerWithPrompt('?_', q), ...text.split('\n'));
+        else out.push(...headerWithPrompt('?_', q, text));
+        break;
+      }
+      case 'matching':
+        out.push(...headerWithPrompt('?=', q), ...q.pairs.map(([l, r]) => `${l} = ${r}`));
+        break;
+      case 'ordering':
+        out.push(...headerWithPrompt('?>', q), ...q.items.map((i) => `- ${i}`));
+        break;
+      case 'open':
+        out.push(...headerWithPrompt('?~', q));
+        break;
+      case 'file': {
+        const [first, ...rest] = q.prompt.split('\n');
+        const opts = ` (pliki: ${q.maxFiles}, typy: ${q.accept.join(', ')}, rozmiar: ${q.maxSizeMB})`;
+        out.push(`?^ ${first}${opts}${pointsSuffix(q)}`, ...rest);
+        break;
+      }
+    }
+  }
+  return out.join('\n') + '\n';
+}
+
+export const EXAMPLE_TEXT = `# Ułamki – powtórka
+opis: Rozwiąż wszystkie zadania. Powodzenia!
+termin: 2026-12-15
+pokaż wynik: tak
+e-mail: każde
+
+? Ile to 1/2 + 1/4?
+- 2/6
++ 3/4
+- 1/8
+
+?? Które ułamki są większe od 1/2?
++ 3/4
+- 1/3
++ 5/8
+
+?P Ułamek 2/4 to to samo co 1/2. = prawda
+
+? Zapisz słownie ułamek 1/2.
+= jedna druga | połowa
+
+?_ Uzupełnij: 1/2 = [2/4] = [4/8]
+
+?= Dopasuj ułamek do liczby dziesiętnej:
+1/2 = 0,5
+1/4 = 0,25
+1/10 = 0,1
+
+?> Uporządkuj od najmniejszego:
+- 1/8
+- 1/4
+- 1/2
+
+?~ Wyjaśnij własnymi słowami, czym jest ułamek. {2 pkt}
+
+?^ Prześlij zdjęcie rozwiązania zadania 5 z zeszytu. (pliki: 3, typy: obrazy, pdf, rozmiar: 10)
+`;
