@@ -1086,3 +1086,8 @@ dialog::backdrop {
   box-shadow: var(--shadow);
   z-index: 10;
 }
+
+.update-banner {
+  border-left: 4px solid var(--warn);
+  margin-bottom: 1rem;
+}

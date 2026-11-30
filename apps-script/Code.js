@@ -7,12 +7,14 @@
  */
 
 var APP_VERSION = '0.1.0';
+// Uzupełniane przez scripts/build-gas.mjs skrótem treści skryptu.
+var APP_BUILD = 'dev';
 
 function doGet(e) {
   return handle_(function () {
     var p = (e && e.parameter) || {};
     if (p.action === 'sheet') return apiGetSheet_(p.id);
-    if (!p.action) return { app: 'karty-pracy', version: APP_VERSION };
+    if (!p.action) return { app: 'karty-pracy', version: APP_VERSION, build: APP_BUILD };
     throw apiError_('bad_action', 'Nieznana akcja.');
   });
 }

@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 
 const root = resolve(import.meta.dirname, '..');
@@ -39,7 +40,10 @@ export async function buildGasBundle() {
   ]
     .join('\n')
     .replace(/var APP_VERSION = '[^']*';/, `var APP_VERSION = '${pkg.version}';`);
-  return { shared, bundle };
+  // Skrót treści skryptu – edytor porównuje go z tym, co zwraca wdrożony backend,
+  // i ostrzega, gdy nauczyciel ma starą wersję (nie trzeba pamiętać o podbijaniu numeru wersji).
+  const buildId = createHash('sha256').update(bundle).digest('hex').slice(0, 10);
+  return { shared, bundle: bundle.replace(/var APP_BUILD = '[^']*';/, `var APP_BUILD = '${buildId}';`), buildId };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

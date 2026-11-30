@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { createTeacherApi, deploymentIdFrom } from '../api';
 import type { EditorConfig } from './config';
+import { copyScriptCode } from './script';
 
 export function SetupWizard({ onDone, onDemo }: { onDone: (c: EditorConfig) => void; onDemo?: () => void }) {
   const [url, setUrl] = useState('');
@@ -12,9 +13,7 @@ export function SetupWizard({ onDone, onDemo }: { onDone: (c: EditorConfig) => v
   async function copyCode() {
     setError(null);
     try {
-      const res = await fetch('./apps-script.js');
-      if (!res.ok) throw new Error();
-      await navigator.clipboard.writeText(await res.text());
+      await copyScriptCode();
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {

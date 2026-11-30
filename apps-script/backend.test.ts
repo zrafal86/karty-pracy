@@ -7,8 +7,9 @@ import type { Answers, Worksheet } from '../shared/model';
 import { createGasEnv } from './fakes';
 
 let bundle: string;
+let buildId: string;
 beforeAll(async () => {
-  bundle = (await buildGasBundle()).bundle;
+  ({ bundle, buildId } = await buildGasBundle());
 });
 
 type Env = ReturnType<typeof createGasEnv>;
@@ -103,6 +104,12 @@ describe('nauczyciel', () => {
   it('odrzuca zły token', () => {
     expect(post({ action: 'ping', token: 'zly' }).error.code).toBe('unauthorized');
     expect(post({ action: 'list' }).error.code).toBe('unauthorized');
+  });
+
+  it('ping i strona główna zwracają skrót wersji skryptu', () => {
+    expect(buildId).toMatch(/^[0-9a-f]{10}$/);
+    expect(post({ action: 'ping', token }).data.build).toBe(buildId);
+    expect(get({}).data.build).toBe(buildId);
   });
 
   it('ping, save, list, load', () => {

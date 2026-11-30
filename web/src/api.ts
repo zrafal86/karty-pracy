@@ -37,6 +37,9 @@ export interface TeacherInfo {
   email: string;
   sheetUrl: string;
   rootFolderUrl: string;
+  version?: string;
+  /** Skrót treści wdrożonego skryptu (brak w wersjach sprzed tej funkcji). */
+  build?: string;
 }
 
 export class ApiError extends Error {

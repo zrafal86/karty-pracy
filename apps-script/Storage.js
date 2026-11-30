@@ -60,6 +60,7 @@ function apiPing_() {
     sheetUrl: spreadsheet_().getUrl(),
     rootFolderUrl: rootFolder_().getUrl(),
     version: APP_VERSION,
+    build: APP_BUILD,
   };
 }
 

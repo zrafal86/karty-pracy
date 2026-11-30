@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { serializeWorksheet } from '@shared/textFormat';
-import { createTeacherApi } from '../api';
+import { createTeacherApi, type TeacherApi } from '../api';
 import { loadConfig, loadDraft, saveConfig, type EditorConfig } from './config';
 import { Home } from './Home';
+import { isScriptOutdated } from './script';
 import { SetupWizard } from './SetupWizard';
+import { UpdateBanner } from './UpdateBanner';
 import { NEW_TEMPLATE, WorksheetEditor } from './WorksheetEditor';
 
 type Route = { name: 'home' } | { name: 'new' } | { name: 'edit'; id: string } | { name: 'setup' };
@@ -33,6 +35,7 @@ export function EditorApp() {
   }, []);
 
   const api = useMemo(() => (config ? createTeacherApi(config.deploymentId, config.token) : null), [config]);
+  const { outdated, recheck } = useScriptCheck(api);
 
   const connect = (c: EditorConfig) => {
     saveConfig(c);
@@ -85,7 +88,29 @@ export function EditorApp() {
     );
   }
 
-  return <main class="editor">{content}</main>;
+  return (
+    <main class="editor">
+      {outdated && route.name !== 'setup' && <UpdateBanner onRecheck={recheck} />}
+      {content}
+    </main>
+  );
+}
+
+/** Pyta wdrożony skrypt o jego wersję; `outdated` = edytor jest nowszy niż skrypt. */
+function useScriptCheck(api: TeacherApi | null) {
+  const [outdated, setOutdated] = useState(false);
+  const recheck = async () => {
+    if (!api) return setOutdated(false);
+    try {
+      setOutdated(isScriptOutdated((await api.ping()).build));
+    } catch {
+      /* brak połączenia itp. – błędy pokażą się przy właściwych akcjach */
+    }
+  };
+  useEffect(() => {
+    recheck();
+  }, [api]);
+  return { outdated, recheck };
 }
 
 function LoadAndEdit({ id, config }: { id: string; config: EditorConfig }) {
