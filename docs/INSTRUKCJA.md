@@ -49,6 +49,9 @@ Kliknij **+ Nowa karta**. Kartę możesz pisać na dwa sposoby i przełączać s
 - **Tekst**: piszesz albo wklejasz kartę w prostym formacie. To najszybszy sposób, gdy pytania masz już
   w innym dokumencie.
 
+> **Karta z pomocą AI.** Gotowy prompt dla ChatGPT, Claude albo Gemini, który tworzy kartę w tym formacie:
+> [PROMPT-LLM.md](PROMPT-LLM.md). Wynik wklejasz w trybie **Tekst**.
+
 ### Format tekstowy
 
 ```
