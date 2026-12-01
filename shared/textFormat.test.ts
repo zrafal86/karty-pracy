@@ -228,3 +228,18 @@ describe('docs/przyklady/dopasowania-i-tabele.txt', () => {
     expect(parseWorksheet(serializeWorksheet(worksheet)).worksheet).toEqual(worksheet);
   });
 });
+
+describe('docs/przyklady/rekrutacja-kierownik-budowy-okretu.txt', () => {
+  const text = readFileSync(new URL('../docs/przyklady/rekrutacja-kierownik-budowy-okretu.txt', import.meta.url), 'utf8');
+
+  it('parsuje się bez błędów', () => {
+    const { worksheet, errors } = parseWorksheet(text);
+    expect(errors).toEqual([]);
+    expect(worksheet.showScore).toBe(false);
+    expect(worksheet.questions.map((q) => q.type)).toEqual([
+      'single', 'ordering', 'truefalse', 'multi', 'single', 'matching', 'gaps', 'short',
+      'table', 'truefalse', 'multi', 'single', 'open', 'open', 'email', 'file',
+    ]);
+    expect(parseWorksheet(serializeWorksheet(worksheet)).worksheet).toEqual(worksheet);
+  });
+});

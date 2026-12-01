@@ -1,0 +1,99 @@
+# Rekrutacja – Kierownik projektu budowy okrętu
+opis: Test wiedzy i studium przypadków dla kandydatów na kierownika projektu budowy okrętu dla Marynarki Wojennej RP. Czas: ok. 60 minut.
+pokaż wynik: nie
+e-mail: każde
+
+// Karta rekrutacyjna: pytania 1–12 oceniane automatycznie, 13–16 ręcznie.
+// Pytania oparte wyłącznie na wiedzy jawnej i ogólnej praktyce branżowej.
+
+? Czym jest ścieżka krytyczna w harmonogramie projektu?
+- Lista zadań o najwyższym ryzyku technicznym
++ Najdłuższy ciąg zależnych zadań, który wyznacza najkrótszy możliwy czas realizacji projektu
+- Zestaw zadań wymagających zgody zamawiającego
+- Kolejność prac ustalona przez towarzystwo klasyfikacyjne
+
+?> Ułóż kamienie milowe budowy okrętu w kolejności chronologicznej: {3 pkt}
+- Podpisanie umowy
+- Zatwierdzenie projektu technicznego
+- Cięcie pierwszej blachy
+- Położenie stępki
+- Wodowanie
+- Próby na uwięzi (HAT)
+- Próby morskie (SAT)
+- Podniesienie bandery
+
+?P Wodowanie oznacza zakończenie budowy okrętu. = fałsz
+
+?? Które z wymienionych instytucji są towarzystwami klasyfikacyjnymi? {2 pkt}
++ Polski Rejestr Statków (PRS)
++ DNV
++ Lloyd's Register
++ Bureau Veritas
+- Urząd Morski
+- Agencja Uzbrojenia
+
+? Czego dotyczy publikacja AQAP 2110?
++ Wymagań NATO dotyczących zapewnienia jakości w projektowaniu, rozwoju i produkcji
+- Norm NATO dotyczących uzbrojenia okrętów nawodnych
+- Przepisów klasyfikacyjnych dla kadłubów stalowych
+- Procedur dopuszczania żołnierzy do informacji niejawnych
+
+?= Dopasuj skrót do jego znaczenia: {4 pkt}
+HAT = próby na uwięzi przy nabrzeżu
+SAT = próby morskie
+FAT = próby fabryczne u dostawcy urządzenia
+WBS = hierarchiczna struktura podziału prac
+EVM = metoda wartości wypracowanej
+dodatkowe: plan zapewnienia jakości
+
+?_ Uzupełnij zdania dotyczące metody wartości wypracowanej (EVM): {2 pkt}
+Wskaźnik efektywności kosztowej CPI obliczamy jako [EV] / [AC]. Wartość CPI mniejsza od 1 oznacza, że projekt [przekracza budżet|przekracza budzet|jest ponad budżetem|jest ponad budzetem].
+
+? Wartość wypracowana projektu (EV) wynosi 40 mln zł, a koszt rzeczywisty (AC) 50 mln zł. Ile wynosi wskaźnik CPI? Podaj liczbę. {2 pkt}
+= 0,8 | 0.8 | 0,80 | 0.80
+
+?# Przyporządkuj podmioty do ich ról w projekcie budowy okrętu: {4 pkt}
+Rola w projekcie | Podmiot
+---
+Zamawiający w imieniu Skarbu Państwa | [Agencja Uzbrojenia]
+Przyszły użytkownik jednostki | [Marynarka Wojenna]
+Wojskowy nadzór nad jakością u wykonawcy | [Rejonowe Przedstawicielstwo Wojskowe]
+Nadzór nad zgodnością z przepisami klasyfikacyjnymi | [Towarzystwo klasyfikacyjne]
+dodatkowe: Urząd Morski | Inspekcja Pracy
+
+?P Do pracy z dokumentacją oznaczoną klauzulą „zastrzeżone” wystarczy podpisanie umowy o zachowaniu poufności (NDA). = fałsz
+
+?? Które działania ograniczają ryzyko opóźnienia dostaw urządzeń o długim czasie realizacji (long-lead items)? {2 pkt}
++ Złożenie zamówienia jak najwcześniej, zaraz po ustaleniu wymagań technicznych
++ Kwalifikacja drugiego, alternatywnego dostawcy
++ Regularne monitorowanie kamieni milowych produkcji u dostawcy
+- Rezygnacja z prób fabrycznych (FAT), aby skrócić czas dostawy
+- Złożenie zamówienia dopiero po zakończeniu całego projektu technicznego
+
+? Zmiana wyposażenia dodaje znaczną masę wysoko nad pokładem głównym. Co przede wszystkim trzeba ponownie przeliczyć?
+- Nośność dźwigów stoczniowych
++ Stateczność okrętu (wysokość metacentryczną)
+- Moc zespołu prądotwórczego
+- Liczbę koi dla załogi
+
+// Klucz (5 pkt): wpływ na ścieżkę krytyczną i rezerwy; zmiana kolejności prac (np. wcześniejsze wyposażanie innych
+// rejonów, pozostawienie otworu montażowego); negocjacje z dostawcą i zapisy o karach umownych; szybka, rzetelna
+// informacja do zamawiającego; aktualizacja harmonogramu i rejestru ryzyk; wnioski na przyszłość.
+?~ Studium przypadku: stępka jest już położona, a dostawca informuje, że silnik główny dotrze 8 tygodni po terminie. Opisz krok po kroku, co zrobisz jako kierownik projektu. {5 pkt}
+
+// Klucz (5 pkt): formalny wniosek o zmianę; analiza wpływu na koszt, termin, masę, stateczność, zasilanie i chłodzenie;
+// konsultacja z biurem projektowym i dostawcami; uzgodnienie z towarzystwem klasyfikacyjnym i nadzorem wojskowym;
+// aneks do umowy przed rozpoczęciem prac; aktualizacja dokumentacji i harmonogramu.
+?~ Zamawiający w trakcie budowy prosi o zamianę jednego z systemów okrętowych na nowszy model. Opisz, jak przeprowadzisz tę zmianę. {5 pkt}
+
+?@ Próby na uwięzi (HAT) przesuną się o 3 tygodnie. Napisz do kierownika programu po stronie zamawiającego, Piotra Nowaka (piotr.nowak@zamawiajacy.example), wiadomość z informacją o przesunięciu i jego przyczynach. Do wiadomości (DW) dodaj przedstawiciela wojskowego: przedstawiciel@nadzor.example. Dołącz aktualny harmonogram i rejestr ryzyk. {6 pkt}
+od: kierownik.projektu@stocznia.example
+pliki: harmonogram_rev5.pdf, harmonogram_rev4.pdf, rejestr_ryzyk.xlsx, zdjecia_z_wodowania.zip, menu_na_bankiet.docx
+do = piotr.nowak@zamawiajacy.example
+dw = przedstawiciel@nadzor.example
+temat ~ harmonogram | HAT | próby | proby
+treść ~ dzień dobry | dzien dobry | szanowny panie
+treść ~ z poważaniem | z powazaniem | pozdrawiam
+załącznik = harmonogram_rev5.pdf, rejestr_ryzyk.xlsx
+
+?^ Prześlij swoje CV oraz referencje z poprzednich projektów. (pliki: 2, typy: pdf, dokumenty, rozmiar: 10)
